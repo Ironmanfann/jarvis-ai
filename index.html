@@ -1,0 +1,148 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#06101d">
+  <title>J.A.R.V.I.S. — Personal AI</title>
+  <link rel="stylesheet" href="css/dashboard.css">
+</head>
+<body>
+  <div class="app-shell">
+
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-icon">◈</span>
+        <div>
+          <h1>J.A.R.V.I.S.</h1>
+          <span class="subtitle">PERSONAL INTELLIGENCE SYSTEM</span>
+        </div>
+      </div>
+      <div class="system-status">
+        <span class="status-dot"></span>
+        PROTOTYPE ONLINE
+      </div>
+    </header>
+
+    <section class="workspace">
+
+      <aside class="side-panel">
+        <section class="panel">
+          <h2>SYSTEM DIAGNOSTICS</h2>
+          <div class="metric">
+            <span>Interface</span><b class="good">ONLINE</b>
+          </div>
+          <div class="metric">
+            <span>Local memory</span><b class="good">READY</b>
+          </div>
+          <div class="metric">
+            <span>AI connection</span><b class="pending">PENDING</b>
+          </div>
+          <div class="metric">
+            <span>Voice engine</span><b class="pending" id="voiceStatus">CHECKING</b>
+          </div>
+        </section>
+
+        <section class="panel">
+          <h2>RECENT ACTIVITY</h2>
+          <ul id="activityList" class="activity-list">
+            <li>System initialised.</li>
+          </ul>
+        </section>
+      </aside>
+
+      <main class="main-display">
+
+        <div class="clock">
+          <div id="clock">00:00:00</div>
+          <p id="date">INITIALISING DATE...</p>
+        </div>
+
+        <div class="reactor-area">
+          <div class="reactor">
+            <div class="ring ring-one"></div>
+            <div class="ring ring-two"></div>
+            <div class="ring ring-three"></div>
+            <div class="ring ring-four"></div>
+            <div class="reactor-core">
+              <span>J</span>
+            </div>
+          </div>
+          <h2>AT YOUR SERVICE.</h2>
+          <p id="systemMessage">
+            Awaiting your instructions.
+          </p>
+        </div>
+
+        <section class="response-panel">
+          <span class="section-label">JARVIS RESPONSE</span>
+          <p id="response">
+            Good day. My interface is operational.
+            My intelligence connection is awaiting configuration.
+          </p>
+        </section>
+
+        <form id="commandForm" class="command-box">
+          <input
+            id="commandInput"
+            type="text"
+            autocomplete="off"
+            placeholder="Enter an instruction..."
+            aria-label="Enter a command"
+          >
+          <button type="submit" class="send-button">SEND ↗</button>
+        </form>
+
+        <div class="voice-controls">
+          <button id="micButton" class="secondary-button">🎙 SPEAK</button>
+          <button id="voiceButton" class="secondary-button">VOICE: ON</button>
+        </div>
+
+      </main>
+
+      <aside class="side-panel">
+        <section class="panel">
+          <h2>PERSONAL MEMORY</h2>
+          <p class="muted">Locally stored notes</p>
+          <ul id="notesList" class="notes-list">
+            <li>No notes stored yet.</li>
+          </ul>
+        </section>
+
+        <section class="panel">
+          <h2>MODULE STATUS</h2>
+          <div class="metric">
+            <span>Research</span><b class="pending">PLANNED</b>
+          </div>
+          <div class="metric">
+            <span>Vision</span><b class="pending">PLANNED</b>
+          </div>
+          <div class="metric">
+            <span>Spotify</span><b class="pending">PLANNED</b>
+          </div>
+          <div class="metric">
+            <span>Navigation</span><b class="pending">PLANNED</b>
+          </div>
+        </section>
+      </aside>
+
+    </section>
+
+    <nav class="module-nav" aria-label="JARVIS modules">
+      <button class="nav-button active" data-module="Overview">⌂<span>OVERVIEW</span></button>
+      <button class="nav-button" data-module="Voice">◉<span>VOICE</span></button>
+      <button class="nav-button" data-module="Notes">▤<span>NOTES</span></button>
+      <button class="nav-button" data-module="Vision">◎<span>VISION</span></button>
+      <button class="nav-button" data-module="Settings">⚙<span>SETTINGS</span></button>
+    </nav>
+
+    <footer>
+      J.A.R.V.I.S. DEVELOPMENT BUILD · VERSION 0.1
+    </footer>
+
+  </div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
