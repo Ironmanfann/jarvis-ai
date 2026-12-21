@@ -8,141 +8,276 @@
   <title>J.A.R.V.I.S. — Personal AI</title>
   <link rel="stylesheet" href="css/dashboard.css">
 </head>
-<body>
-  <div class="app-shell">
 
-    <header class="topbar">
-      <div class="brand">
-        <span class="brand-icon">◈</span>
-        <div>
-          <h1>J.A.R.V.I.S.</h1>
-          <span class="subtitle">PERSONAL INTELLIGENCE SYSTEM</span>
-        </div>
+<body>
+<div class="app-shell">
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-icon">◈</span>
+      <div>
+        <h1>J.A.R.V.I.S.</h1>
+        <span class="subtitle">PERSONAL INTELLIGENCE SYSTEM</span>
       </div>
+    </div>
+
+    <div class="header-controls">
+      <button id="showAllButton" class="secondary-button">
+        SHOW EVERYTHING
+      </button>
+
       <div class="system-status">
         <span class="status-dot"></span>
-        PROTOTYPE ONLINE
+        <span id="systemStatus">PROTOTYPE ONLINE</span>
       </div>
-    </header>
+    </div>
+  </header>
 
-    <section class="workspace">
+  <section class="workspace">
 
-      <aside class="side-panel">
-        <section class="panel">
-          <h2>SYSTEM DIAGNOSTICS</h2>
-          <div class="metric">
-            <span>Interface</span><b class="good">ONLINE</b>
-          </div>
-          <div class="metric">
-            <span>Local memory</span><b class="good">READY</b>
-          </div>
-          <div class="metric">
-            <span>AI connection</span><b class="pending">PENDING</b>
-          </div>
-          <div class="metric">
-            <span>Voice engine</span><b class="pending" id="voiceStatus">CHECKING</b>
-          </div>
-        </section>
+    <!-- LEFT DASHBOARD PANELS -->
+    <aside class="side-panel">
 
-        <section class="panel">
+      <section class="panel" id="diagnosticsPanel">
+        <h2>SYSTEM DIAGNOSTICS</h2>
+
+        <div class="metric">
+          <span>Interface</span>
+          <b class="good">ONLINE</b>
+        </div>
+
+        <div class="metric">
+          <span>Local storage</span>
+          <b class="good">READY</b>
+        </div>
+
+        <div class="metric">
+          <span>AI connection</span>
+          <b class="pending">PENDING</b>
+        </div>
+
+        <div class="metric">
+          <span>Speech output</span>
+          <b id="speechStatus" class="pending">CHECKING</b>
+        </div>
+
+        <div class="metric">
+          <span>Microphone</span>
+          <b id="voiceStatus" class="pending">CHECKING</b>
+        </div>
+      </section>
+
+      <section class="panel" id="activityPanel">
+        <div class="panel-heading">
           <h2>RECENT ACTIVITY</h2>
-          <ul id="activityList" class="activity-list">
-            <li>System initialised.</li>
-          </ul>
-        </section>
-      </aside>
-
-      <main class="main-display">
-
-        <div class="clock">
-          <div id="clock">00:00:00</div>
-          <p id="date">INITIALISING DATE...</p>
+          <button class="panel-toggle"
+            data-toggle-panel="activityPanel">HIDE</button>
         </div>
 
-        <div class="reactor-area">
-          <div class="reactor">
-            <div class="ring ring-one"></div>
-            <div class="ring ring-two"></div>
-            <div class="ring ring-three"></div>
-            <div class="ring ring-four"></div>
-            <div class="reactor-core">
-              <span>J</span>
-            </div>
+        <ul id="activityList" class="activity-list">
+          <li>No recent activity.</li>
+        </ul>
+      </section>
+
+    </aside>
+
+    <!-- CENTRAL JARVIS CONTROLLER -->
+    <main class="main-display">
+
+      <div class="clock">
+        <div id="clock">00:00:00</div>
+        <p id="date">INITIALISING...</p>
+      </div>
+
+      <div class="reactor-area">
+        <div class="reactor">
+          <div class="ring ring-one"></div>
+          <div class="ring ring-two"></div>
+          <div class="ring ring-three"></div>
+          <div class="ring ring-four"></div>
+
+          <div class="reactor-core">
+            <span>J</span>
           </div>
-          <h2>AT YOUR SERVICE.</h2>
-          <p id="systemMessage">
-            Awaiting your instructions.
-          </p>
         </div>
 
-        <section class="response-panel">
-          <span class="section-label">JARVIS RESPONSE</span>
-          <p id="response">
-            Good day. My interface is operational.
-            My intelligence connection is awaiting configuration.
-          </p>
-        </section>
+        <h2>AT YOUR SERVICE.</h2>
 
-        <form id="commandForm" class="command-box">
-          <input
-            id="commandInput"
-            type="text"
-            autocomplete="off"
-            placeholder="Enter an instruction..."
-            aria-label="Enter a command"
-          >
-          <button type="submit" class="send-button">SEND ↗</button>
-        </form>
+        <p id="systemMessage">
+          Awaiting your instructions.
+        </p>
+      </div>
+
+      <section class="response-panel">
+        <span class="section-label">JARVIS RESPONSE</span>
+        <p id="response">
+          Good day. All primary systems are ready.
+        </p>
+      </section>
+
+      <!-- VOICE-ONLY MAIN CONTROLLER -->
+      <section class="voice-console">
+
+        <button id="micButton" class="mic-button">
+          <span class="mic-symbol">◉</span>
+          <span id="micLabel">ACTIVATE VOICE</span>
+        </button>
 
         <div class="voice-controls">
-          <button id="micButton" class="secondary-button">🎙 SPEAK</button>
-          <button id="voiceButton" class="secondary-button">VOICE: ON</button>
+          <button id="voiceTestButton" class="secondary-button">
+            TEST VOICE
+          </button>
+
+          <button id="voiceButton" class="secondary-button">
+            VOICE: ON
+          </button>
         </div>
 
-      </main>
+        <p id="listeningHint" class="voice-hint">
+          Activate the microphone to speak with JARVIS.
+        </p>
 
-      <aside class="side-panel">
-        <section class="panel">
-          <h2>PERSONAL MEMORY</h2>
-          <p class="muted">Locally stored notes</p>
-          <ul id="notesList" class="notes-list">
-            <li>No notes stored yet.</li>
-          </ul>
-        </section>
+      </section>
 
-        <section class="panel">
-          <h2>MODULE STATUS</h2>
-          <div class="metric">
-            <span>Research</span><b class="pending">PLANNED</b>
+    </main>
+
+    <!-- RIGHT DASHBOARD PANELS -->
+    <aside class="side-panel">
+
+      <section class="panel" id="notesPanel">
+
+        <div class="panel-heading">
+          <h2>NOTES</h2>
+
+          <button class="panel-toggle"
+            data-toggle-panel="notesPanel">HIDE</button>
+        </div>
+
+        <p class="muted">
+          Your personal notebook
+        </p>
+
+        <div class="notes-toolbar">
+          <button id="newNoteButton" class="small-action">
+            + NEW CONTAINER
+          </button>
+
+          <button id="showAllNotesButton"
+            class="small-action" hidden>
+            SHOW ALL NOTES
+          </button>
+        </div>
+
+        <div id="notesList" class="notes-grid">
+          <p class="muted">No notes saved yet.</p>
+        </div>
+
+      </section>
+
+      <section class="panel" id="modulesPanel">
+
+        <div class="panel-heading">
+          <h2>AVAILABLE MODULES</h2>
+
+          <button class="panel-toggle"
+            data-toggle-panel="modulesPanel">HIDE</button>
+        </div>
+
+        <div class="module-card">
+          <span>◉</span>
+          <div>
+            <b>Voice</b>
+            <small>Communication</small>
           </div>
-          <div class="metric">
-            <span>Vision</span><b class="pending">PLANNED</b>
+          <b class="good">ONLINE</b>
+        </div>
+
+        <div class="module-card">
+          <span>▤</span>
+          <div>
+            <b>Notes</b>
+            <small>Personal memory</small>
           </div>
-          <div class="metric">
-            <span>Spotify</span><b class="pending">PLANNED</b>
+          <b class="good">ONLINE</b>
+        </div>
+
+        <div class="module-card">
+          <span>⌕</span>
+          <div>
+            <b>Research</b>
+            <small>Web intelligence</small>
           </div>
-          <div class="metric">
-            <span>Navigation</span><b class="pending">PLANNED</b>
+          <b class="pending">PLANNED</b>
+        </div>
+
+        <div class="module-card">
+          <span>◎</span>
+          <div>
+            <b>Vision</b>
+            <small>Camera recognition</small>
           </div>
-        </section>
-      </aside>
+          <b class="pending">PLANNED</b>
+        </div>
 
-    </section>
+        <div class="module-card">
+          <span>♫</span>
+          <div>
+            <b>Spotify</b>
+            <small>Music integration</small>
+          </div>
+          <b class="pending">PLANNED</b>
+        </div>
 
-    <nav class="module-nav" aria-label="JARVIS modules">
-      <button class="nav-button active" data-module="Overview">⌂<span>OVERVIEW</span></button>
-      <button class="nav-button" data-module="Voice">◉<span>VOICE</span></button>
-      <button class="nav-button" data-module="Notes">▤<span>NOTES</span></button>
-      <button class="nav-button" data-module="Vision">◎<span>VISION</span></button>
-      <button class="nav-button" data-module="Settings">⚙<span>SETTINGS</span></button>
-    </nav>
+        <div class="module-card">
+          <span>⌖</span>
+          <div>
+            <b>Navigation</b>
+            <small>Maps and locations</small>
+          </div>
+          <b class="pending">PLANNED</b>
+        </div>
 
-    <footer>
-      J.A.R.V.I.S. DEVELOPMENT BUILD · VERSION 0.1
-    </footer>
+      </section>
 
-  </div>
+    </aside>
 
-  <script type="module" src="js/app.js"></script>
+  </section>
+
+  <!-- DASHBOARD SHORTCUTS -->
+  <nav class="module-nav" aria-label="Dashboard controls">
+
+    <button class="nav-button"
+      data-show-panel="diagnosticsPanel">
+      ◈<span>DIAGNOSTICS</span>
+    </button>
+
+    <button class="nav-button"
+      data-show-panel="activityPanel">
+      ▤<span>ACTIVITY</span>
+    </button>
+
+    <button class="nav-button"
+      data-show-panel="notesPanel">
+      ▧<span>NOTES</span>
+    </button>
+
+    <button class="nav-button"
+      data-show-panel="modulesPanel">
+      ◉<span>MODULES</span>
+    </button>
+
+    <button class="nav-button" id="showEverythingFooter">
+      ◎<span>SHOW ALL</span>
+    </button>
+
+  </nav>
+
+  <footer>
+    J.A.R.V.I.S. DEVELOPMENT BUILD · VERSION 0.3
+  </footer>
+
+</div>
+
+<script type="module" src="js/app.js"></script>
 </body>
 </html>
