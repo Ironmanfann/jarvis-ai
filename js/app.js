@@ -35,7 +35,7 @@ Not yet configured.
 
 import {
   createGestureController
-} from "./modules/gesture-control.js?v=2";
+} from "./modules/gesture-control.js?v=3";
 
 
 // ================================================
