@@ -1,18 +1,17 @@
 /*
 ==================================================
 J.A.R.V.I.S. — GESTURE CONTROL
-VERSION 1.1 — TWO-HAND CONTROL + BACKGROUND TRACKING
+VERSION 1.2 — PRECISION HAND CONTROL
 
 LEFT OR RIGHT HAND: pinch and hold to grab/move a panel
-RIGHT HAND ONLY: index + middle fingers extended to scroll
-BOTH HANDS: show open palms, hold, then move apart/together
-             to zoom (the zoom pose is separate from grabbing)
-AIR TAP: bend an extended index finger over a button
+RIGHT HAND ONLY: extend index + middle fingers to scroll
+BOTH HANDS: thumbs-up held together to activate zoom
+AIR TAP: bend the index finger over a button
 
-MediaPipe inference runs in a module Web Worker when the
-browser supports it. Frames are dropped while the worker is
-busy so old frames never build up. A main-thread fallback
-is retained for browsers that cannot create the worker.
+All four fingers are classified from joint angles with
+hysteresis. Cursor movement has a sensitivity multiplier
+and adaptive smoothing. MediaPipe runs in a worker when
+supported, with a main-thread fallback.
 ==================================================
 */
 
@@ -22,33 +21,48 @@ const CONFIG = {
   bundlePath: "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/vision_bundle.mjs",
 
   maximumHands: 2,
-  minHandDetectionConfidence: 0.45,
-  minHandPresenceConfidence: 0.45,
-  minTrackingConfidence: 0.45,
+  minHandDetectionConfidence: 0.42,
+  minHandPresenceConfidence: 0.42,
+  minTrackingConfidence: 0.42,
 
   cameraWidth: 480,
   cameraHeight: 360,
-  cameraFrameRate: 24,
+  cameraFrameRate: 30,
   processingWidth: 360,
   processingHeight: 270,
 
-  initialFrameInterval: 45,
-  pinchStart: 0.34,
-  pinchRelease: 0.48,
+  initialFrameInterval: 38,
+  pinchStart: 0.38,
+  pinchRelease: 0.53,
   airTapCooldown: 550,
 
+  fingerEnterAngle: 140,
+  fingerHoldAngle: 130,
+  fingerDipEnterAngle: 125,
+  fingerDipHoldAngle: 115,
+
+  thumbMcpAngle: 132,
+  thumbIpAngle: 128,
+  thumbRiseRatio: 0.20,
+  thumbUpHoldMs: 360,
+
+  cursorSensitivityX: 1.30,
+  cursorSensitivityY: 1.25,
   pointerFadeMs: 2200,
   pointerHideMs: 7000,
-  pointerTimeConstant: 24,
-  pointerFastTimeConstant: 12,
+  pointerTimeConstant: 16,
+  pointerFastTimeConstant: 7,
+  pointerFastSpeed: 360,
 
-  scrollSensitivity: 2.3,
-  scrollDeadZone: 0.7,
-  dragThreshold: 9,
+  scrollSensitivity: 2.6,
+  scrollDeadZone: 0.65,
+  dragThreshold: 7,
   dragMargin: 30,
   lostHandCancelMs: 700,
 
-  zoomArmMs: 420,
+  zoomArmMs: 360,
+  zoomGraceMs: 180,
+  zoomSensitivity: 1.30,
   minimumZoom: 0.70,
   maximumZoom: 1.55,
 
@@ -71,7 +85,6 @@ export function createGestureController() {
   let active = false;
   let loading = false;
   let startSequence = 0;
-
   let trackingFrameId = null;
   let videoFrameCallbackId = null;
   let renderFrameId = null;
@@ -80,9 +93,9 @@ export function createGestureController() {
   let lastDetectionTimestamp = 0;
   let detectionInterval = CONFIG.initialFrameInterval;
   let lastRenderTime = 0;
-
   let statusElement = null;
   let lastStatusMessage = "";
+
   const hands = new Map();
   const dragStates = new Map();
   let scrollState = null;
@@ -123,6 +136,7 @@ export function createGestureController() {
       `;
       document.head.appendChild(style);
     }
+
     statusElement = document.getElementById("jarvisGestureStatus");
     if (!statusElement) {
       statusElement = document.createElement("div");
@@ -151,14 +165,13 @@ export function createGestureController() {
         y: window.innerHeight / 2,
         targetX: window.innerWidth / 2,
         targetY: window.innerHeight / 2,
-        pinchX: window.innerWidth / 2,
-        pinchY: window.innerHeight / 2,
         palmX: window.innerWidth / 2,
         palmY: window.innerHeight / 2,
         lastSeen: 0,
         pinching: false,
-        zoomPose: false,
+        thumbUp: false,
         indexExtended: null,
+        fingerFlags: { index: null, middle: null, ring: null, pinky: null },
         lastAirTap: 0
       });
     }
@@ -166,11 +179,11 @@ export function createGestureController() {
   }
 
   function mapToScreen(point) {
-    const margin = 0.015;
+    const nx = clamp(0.5 + (point.x - 0.5) * CONFIG.cursorSensitivityX, 0, 1);
+    const ny = clamp(0.5 + (point.y - 0.5) * CONFIG.cursorSensitivityY, 0, 1);
     return {
-      // Mirror cursor movement for natural selfie-style control.
-      x: clamp((margin + (1 - 2 * margin) * (1 - point.x)) * window.innerWidth, 4, window.innerWidth - 4),
-      y: clamp((margin + (1 - 2 * margin) * point.y) * window.innerHeight, 4, window.innerHeight - 4)
+      x: clamp((1 - nx) * window.innerWidth, 4, window.innerWidth - 4),
+      y: clamp(ny * window.innerHeight, 4, window.innerHeight - 4)
     };
   }
 
@@ -178,10 +191,6 @@ export function createGestureController() {
     const categories = result.handedness?.[index] || result.handednesses?.[index];
     const label = (categories?.[0]?.categoryName || categories?.[0]?.displayName || "").toLowerCase();
     let key = label.includes("left") ? "left" : label.includes("right") ? "right" : null;
-
-    // MediaPipe labels the subject's hands. This video feed is not
-    // mirrored, so do not reverse those labels. Use image position only
-    // as a fallback if a browser/model result has no handedness label.
     if (!key) key = points[0].x >= 0.5 ? "left" : "right";
     if (used.has(key)) key = used.has("left") ? "right" : "left";
     return key;
@@ -196,53 +205,60 @@ export function createGestureController() {
     return Math.acos(cosine) * 180 / Math.PI;
   }
 
-  function fingerExtended(points, tip, pip) {
-    return distance(points[tip], points[0]) > distance(points[pip], points[0]) * 1.12;
+  function fingerIsExtended(points, mcp, pip, dip, tip, previous) {
+    const pipAngle = angleAt(points[mcp], points[pip], points[tip]);
+    const dipAngle = angleAt(points[pip], points[dip], points[tip]);
+    const pipLimit = previous === true ? CONFIG.fingerHoldAngle : CONFIG.fingerEnterAngle;
+    const dipLimit = previous === true ? CONFIG.fingerDipHoldAngle : CONFIG.fingerDipEnterAngle;
+    return pipAngle >= pipLimit && dipAngle >= dipLimit;
   }
 
   function classifyHand(points, state) {
-    const indexAngle = angleAt(points[5], points[6], points[8]);
-    let indexExtended;
-    if (state.indexExtended === null) indexExtended = indexAngle > 145;
-    else if (state.indexExtended) indexExtended = indexAngle > 132;
-    else indexExtended = indexAngle > 150;
-
-    const middle = fingerExtended(points, 12, 10);
-    const ring = fingerExtended(points, 16, 14);
-    const pinky = fingerExtended(points, 20, 18);
-    const palmSize = Math.max(distance(points[0], points[9]), 0.001);
-    const pinchRatio = distance(points[4], points[8]) / palmSize;
+    const oldIndex = state.fingerFlags.index;
+    const oldMiddle = state.fingerFlags.middle;
+    const oldRing = state.fingerFlags.ring;
+    const oldPinky = state.fingerFlags.pinky;
     const wasIndexExtended = state.indexExtended;
+    const wasThumbUp = state.thumbUp;
     const wasPinching = state.pinching;
 
-    const isPinch = wasPinching
-      ? pinchRatio < CONFIG.pinchRelease
-      : pinchRatio < CONFIG.pinchStart;
+    const index = fingerIsExtended(points, 5, 6, 7, 8, oldIndex);
+    const middle = fingerIsExtended(points, 9, 10, 11, 12, oldMiddle);
+    const ring = fingerIsExtended(points, 13, 14, 15, 16, oldRing);
+    const pinky = fingerIsExtended(points, 17, 18, 19, 20, oldPinky);
 
-    // A single pinch is always a grab. Two open palms together
-    // form the separate zoom gesture, so a normal grab cannot zoom.
-    const openHand = indexExtended && middle && ring && pinky;
-    state.zoomPose = false;
+    state.fingerFlags = { index, middle, ring, pinky };
+    state.indexExtended = index;
+
+    const thumbMcp = angleAt(points[1], points[2], points[3]);
+    const thumbIp = angleAt(points[2], points[3], points[4]);
+    const palmLength = Math.max(distance(points[0], points[9]), 0.001);
+    const thumbRise = points[2].y - points[4].y;
+    const curledCount = [index, middle, ring, pinky].filter(value => !value).length;
+    const thumbExtended = thumbMcp >= CONFIG.thumbMcpAngle && thumbIp >= CONFIG.thumbIpAngle;
+    const thumbUp = thumbExtended && thumbRise >= palmLength * CONFIG.thumbRiseRatio && curledCount >= 3;
+    state.thumbUp = thumbUp;
+
+    const pinchRatio = distance(points[4], points[8]) / palmLength;
+    const isPinch = !thumbUp && (wasPinching
+      ? pinchRatio < CONFIG.pinchRelease
+      : pinchRatio < CONFIG.pinchStart);
     state.pinching = isPinch;
-    state.indexExtended = indexExtended;
 
     let gesture = "IDLE";
-    if (state.pinching) gesture = "PINCH";
-    else if (indexExtended && middle && !ring && !pinky) gesture = "SCROLL";
-    else if (openHand) gesture = "OPEN_HAND";
-    else if (indexExtended && !middle && !ring && !pinky) gesture = "POINT";
+    if (thumbUp) gesture = "THUMBS_UP";
+    else if (isPinch) gesture = "PINCH";
+    else if (index && middle && !ring && !pinky) gesture = "SCROLL";
+    else if (index && middle && ring && pinky) gesture = "OPEN_HAND";
+    else if (index && !middle && !ring && !pinky) gesture = "POINT";
 
-    return { gesture, wasIndexExtended, wasPinching };
+    return { gesture, wasIndexExtended, wasThumbUp, wasPinching };
   }
 
   function updateHandPosition(points, state, now) {
     const cursor = mapToScreen({
       x: points[8].x * 0.92 + points[7].x * 0.08,
       y: points[8].y * 0.92 + points[7].y * 0.08
-    });
-    const pinch = mapToScreen({
-      x: (points[4].x + points[8].x) / 2,
-      y: (points[4].y + points[8].y) / 2
     });
     const palm = mapToScreen({
       x: (points[0].x + points[5].x + points[9].x + points[13].x + points[17].x) / 5,
@@ -255,8 +271,6 @@ export function createGestureController() {
     }
     state.targetX = cursor.x;
     state.targetY = cursor.y;
-    state.pinchX = pinch.x;
-    state.pinchY = pinch.y;
     state.palmX = palm.x;
     state.palmY = palm.y;
     state.lastSeen = now;
@@ -282,7 +296,8 @@ export function createGestureController() {
       record.wasIndexExtended === true &&
       state.indexExtended === false &&
       !state.pinching &&
-      !state.zoomPose &&
+      !state.thumbUp &&
+      !record.wasThumbUp &&
       record.gesture !== "SCROLL" &&
       now - state.lastAirTap >= CONFIG.airTapCooldown
     ) {
@@ -311,33 +326,28 @@ export function createGestureController() {
   function startDrag(record, now) {
     const key = record.key;
     const state = record.state;
-    const element = getElementAt(state.pinchX, state.pinchY);
-
+    const element = getElementAt(state.x, state.y);
     if (getClickable(element)) {
       setStatus(`${key.toUpperCase()} HAND · USE AIR TAP ON BUTTONS`);
       return;
     }
-
     const target = getPanel(element);
     if (!target) {
       setStatus(`${key.toUpperCase()} HAND · PINCH OVER A PANEL TO GRAB IT`);
       return;
     }
-
-    // Prevent two pointers fighting over the exact same panel.
     for (const [otherKey, drag] of dragStates) {
       if (otherKey !== key && drag.target === target) {
         setStatus("PANEL ALREADY HELD BY THE OTHER HAND");
         return;
       }
     }
-
     const origin = readTranslate(target);
     dragStates.set(key, {
       key,
       target,
-      startX: state.pinchX,
-      startY: state.pinchY,
+      startX: state.x,
+      startY: state.y,
       originX: origin.x,
       originY: origin.y,
       rect: target.getBoundingClientRect(),
@@ -355,12 +365,10 @@ export function createGestureController() {
     }
     if (!drag) return;
     drag.lastSeen = now;
-
     const state = record.state;
-    const dx = state.pinchX - drag.startX;
-    const dy = state.pinchY - drag.startY;
+    const dx = state.x - drag.startX;
+    const dy = state.y - drag.startY;
     if (!drag.dragging && Math.hypot(dx, dy) < CONFIG.dragThreshold) return;
-
     drag.dragging = true;
     const rect = drag.rect;
     const minX = CONFIG.dragMargin - (rect.left + drag.originX);
@@ -369,7 +377,6 @@ export function createGestureController() {
     const maxY = window.innerHeight - CONFIG.dragMargin - (rect.bottom + drag.originY);
     const boundedX = clamp(dx, Math.min(minX, maxX), Math.max(minX, maxX));
     const boundedY = clamp(dy, Math.min(minY, maxY), Math.max(minY, maxY));
-
     drag.target.style.translate = `${drag.originX + boundedX}px ${drag.originY + boundedY}px`;
     drag.target.classList.add("jarvis-gesture-dragging");
     setStatus(`${record.key.toUpperCase()} HAND · MOVING PANEL`);
@@ -398,13 +405,12 @@ export function createGestureController() {
     if (!scrollState) {
       scrollState = {
         target: findScrollTarget(state.x, state.y),
-        previousY: state.targetY
+        previousY: state.palmY
       };
       setStatus("RIGHT HAND · SCROLL READY");
       return;
     }
-
-    const delta = state.targetY - scrollState.previousY;
+    const delta = state.palmY - scrollState.previousY;
     if (Math.abs(delta) > CONFIG.scrollDeadZone) {
       const amount = -delta * CONFIG.scrollSensitivity;
       if (scrollState.target === window) {
@@ -415,7 +421,7 @@ export function createGestureController() {
         scrollState.target = findScrollTarget(state.x, state.y);
       }
     }
-    scrollState.previousY = state.targetY;
+    scrollState.previousY = state.palmY;
   }
 
   function getCommonZoomPanel(left, right) {
@@ -425,7 +431,6 @@ export function createGestureController() {
     };
     const midpointPanel = getPanel(getElementAt(midpoint.x, midpoint.y));
     if (midpointPanel) return midpointPanel;
-
     const leftPanel = getPanel(getElementAt(left.state.palmX, left.state.palmY));
     const rightPanel = getPanel(getElementAt(right.state.palmX, right.state.palmY));
     return leftPanel && leftPanel === rightPanel ? leftPanel : null;
@@ -440,40 +445,44 @@ export function createGestureController() {
     const target = getCommonZoomPanel(left, right);
     if (!target) {
       zoomCandidate = null;
-      setStatus("ZOOM · PLACE BOTH HANDS AROUND THE SAME PANEL");
+      setStatus("ZOOM · PUT BOTH THUMBS-UP HANDS AROUND THE SAME PANEL");
       return;
     }
-
     const handDistance = Math.max(distance(
       { x: left.state.palmX, y: left.state.palmY },
       { x: right.state.palmX, y: right.state.palmY }
     ), 35);
-
     if (!zoomState) {
       if (!zoomCandidate || zoomCandidate.target !== target) {
-        zoomCandidate = { target, startedAt: now };
-        setStatus("ZOOM · HOLD BOTH OPEN PALMS TO ARM");
+        zoomCandidate = { target, startedAt: now, lastPoseAt: now };
+        setStatus("ZOOM · HOLD BOTH THUMBS-UP SIGNS");
         return;
       }
+      zoomCandidate.lastPoseAt = now;
       if (now - zoomCandidate.startedAt < CONFIG.zoomArmMs) {
-        setStatus("ZOOM · KEEP BOTH OPEN PALMS HELD");
+        setStatus("ZOOM · KEEP BOTH THUMBS-UP SIGNS HELD");
         return;
       }
       zoomState = {
         target,
         startDistance: handDistance,
-        startScale: getCurrentScale(target)
+        startScale: getCurrentScale(target),
+        lastPoseAt: now
       };
       target.classList.add("jarvis-gesture-zoom-target");
-      setStatus("TWO-HAND ZOOM ACTIVE · MOVE APART OR TOGETHER");
+      setStatus("ZOOM ACTIVE · MOVE THUMBS APART OR TOGETHER");
       return;
     }
-
     if (zoomState.target !== target) return;
+    zoomState.lastPoseAt = now;
     const ratio = handDistance / zoomState.startDistance;
-    const scale = clamp(zoomState.startScale * ratio, CONFIG.minimumZoom, CONFIG.maximumZoom);
+    const scale = clamp(
+      zoomState.startScale * Math.pow(ratio, CONFIG.zoomSensitivity),
+      CONFIG.minimumZoom,
+      CONFIG.maximumZoom
+    );
     zoomState.target.style.scale = scale.toFixed(2);
-    setStatus(`TWO-HAND ZOOM · ${Math.round(scale * 100)}%`);
+    setStatus(`THUMBS-UP ZOOM · ${Math.round(scale * 100)}%`);
   }
 
   function finishZoom() {
@@ -515,7 +524,8 @@ export function createGestureController() {
         points,
         state,
         gesture: classification.gesture,
-        wasIndexExtended: classification.wasIndexExtended
+        wasIndexExtended: classification.wasIndexExtended,
+        wasThumbUp: classification.wasThumbUp
       });
     }
     return records;
@@ -526,27 +536,27 @@ export function createGestureController() {
     const records = buildRecords(result, now);
     const left = records.find(record => record.key === "left") || null;
     const right = records.find(record => record.key === "right") || null;
-
     if (records.length) lastAnyHandSeen = now;
 
     for (const record of records) processAirTap(record, now);
 
-    // Two open palms together are the ONLY zoom activation.
-    // This is checked before the one-hand flick-to-stop gesture.
-    if (left && right && left.gesture === "OPEN_HAND" && right.gesture === "OPEN_HAND") {
+    if (left?.gesture === "THUMBS_UP" && right?.gesture === "THUMBS_UP") {
       flickSamples = [];
       for (const key of [...dragStates.keys()]) finishDrag(key);
       scrollState = null;
       updateZoom(left, right, now);
       return;
     }
+
+    const zoomLastSeen = zoomState?.lastPoseAt ?? zoomCandidate?.lastPoseAt ?? 0;
+    if ((zoomState || zoomCandidate) && now - zoomLastSeen <= CONFIG.zoomGraceMs) {
+      setStatus("ZOOM · REACQUIRING BOTH THUMBS-UP SIGNS");
+      return;
+    }
     if (zoomState || zoomCandidate) finishZoom();
 
-    // A left open-palm sideways flick stops gesture control, but only
-    // when the right hand is not also making the two-hand zoom pose.
     if (left && left.gesture === "OPEN_HAND") {
-      const palm = { x: left.state.palmX, y: left.state.palmY };
-      if (detectFlick(palm, now)) {
+      if (detectFlick({ x: left.state.palmX, y: left.state.palmY }, now)) {
         flickSamples = [];
         setStatus("LEFT-HAND FLICK · GESTURE CONTROL STOPPING");
         void stop();
@@ -556,37 +566,32 @@ export function createGestureController() {
       flickSamples = [];
     }
 
-    // Either hand can independently grab and move a different panel.
     for (const record of records) {
       if (record.gesture === "PINCH") updateDrag(record, now);
       else if (dragStates.has(record.key)) finishDrag(record.key);
     }
 
-    // A hand that momentarily disappears can keep hold of its panel,
-    // but not indefinitely.
     for (const [key, drag] of [...dragStates.entries()]) {
       const currentlySeen = records.some(record => record.key === key);
       if (!currentlySeen && now - drag.lastSeen > CONFIG.lostHandCancelMs) finishDrag(key);
     }
 
-    // Only the right hand scrolls. This works alongside a left-hand drag.
-    if (right && right.gesture === "SCROLL") {
-      updateRightScroll(right.state);
-    } else {
-      scrollState = null;
-    }
+    if (right && right.gesture === "SCROLL") updateRightScroll(right.state);
+    else scrollState = null;
 
     const dragging = [...dragStates.keys()];
     if (dragging.length && right?.gesture === "SCROLL") {
-      setStatus("GRAB/MOVE ACTIVE  ·  RIGHT HAND SCROLLING");
+      setStatus("GRAB/MOVE ACTIVE · RIGHT HAND SCROLLING");
     } else if (dragging.length === 2) {
       setStatus("BOTH HANDS · MOVING TWO PANELS");
     } else if (dragging.length === 1) {
       setStatus(`${dragging[0].toUpperCase()} HAND · MOVING PANEL`);
     } else if (right?.gesture === "SCROLL") {
       setStatus("RIGHT HAND · SCROLLING");
+    } else if (left?.gesture === "THUMBS_UP" || right?.gesture === "THUMBS_UP") {
+      setStatus("ONE THUMBS-UP DETECTED · SHOW BOTH TO ZOOM");
     } else if (left || right) {
-      setStatus("ACTIVE · PINCH TO GRAB  |  RIGHT TWO FINGERS TO SCROLL");
+      setStatus("ACTIVE · PINCH TO GRAB · RIGHT TWO FINGERS TO SCROLL");
     } else {
       const lostFor = lastAnyHandSeen ? now - lastAnyHandSeen : Infinity;
       if (lostFor > CONFIG.lostHandCancelMs) scrollState = null;
@@ -616,9 +621,11 @@ export function createGestureController() {
       const dy = state.targetY - state.y;
       const error = Math.hypot(dx, dy);
       const speed = error / (dt / 1000);
-      const tau = speed > 700 ? CONFIG.pointerFastTimeConstant : CONFIG.pointerTimeConstant;
+      const tau = speed > CONFIG.pointerFastSpeed
+        ? CONFIG.pointerFastTimeConstant
+        : CONFIG.pointerTimeConstant;
       const alpha = 1 - Math.exp(-dt / tau);
-      if (error < 0.4) {
+      if (error < 0.35) {
         state.x = state.targetX;
         state.y = state.targetY;
       } else {
@@ -634,13 +641,10 @@ export function createGestureController() {
       state.pointer.style.transform = `translate3d(${state.x}px,${state.y}px,0) translate(-50%,-50%)`;
       state.pointer.style.display = "block";
     }
-
     renderFrameId = requestAnimationFrame(renderPointers);
   }
 
   function makeWorkerSource() {
-    // Keep the worker code inside this file so setup remains a single-file
-    // replacement for the user. ImageBitmap is transferred, not copied.
     return `
       let detector = null;
       self.onmessage = async (event) => {
@@ -705,7 +709,6 @@ export function createGestureController() {
     if (typeof Worker === "undefined" || typeof createImageBitmap !== "function") {
       throw new Error("Background worker or ImageBitmap is unavailable.");
     }
-
     const blob = new Blob([makeWorkerSource()], { type: "text/javascript" });
     workerBlobUrl = URL.createObjectURL(blob);
     worker = new Worker(workerBlobUrl, { type: "module", name: "JARVIS-Hand-Tracking" });
@@ -718,7 +721,6 @@ export function createGestureController() {
       resolveReady = resolve;
       rejectReady = reject;
     });
-
     const timeoutId = window.setTimeout(() => {
       rejectReady(new Error("Background hand tracker timed out while loading."));
     }, 25000);
@@ -740,8 +742,8 @@ export function createGestureController() {
       }
       if (data.type === "RESULT") {
         workerBusy = false;
-        const ms = Number(data.inferenceMs) || 0;
-        detectionInterval = ms > 75 ? 95 : ms > 55 ? 75 : ms > 40 ? 60 : ms > 28 ? 48 : 40;
+        const inferenceMs = Number(data.inferenceMs) || 0;
+        detectionInterval = Math.round(clamp(inferenceMs * 1.08, 38, 82));
         if (active && data.result) processHands(data.result);
         return;
       }
@@ -823,7 +825,7 @@ export function createGestureController() {
   }
 
   function updateAdaptiveInterval(inferenceMs) {
-    detectionInterval = inferenceMs > 75 ? 95 : inferenceMs > 55 ? 75 : inferenceMs > 40 ? 60 : inferenceMs > 28 ? 48 : 40;
+    detectionInterval = Math.round(clamp(inferenceMs * 1.08, 45, 82));
   }
 
   async function sendFrameToWorker(timestamp) {
@@ -855,13 +857,10 @@ export function createGestureController() {
     if (previousDetectionTime && timestamp - previousDetectionTime < detectionInterval) return;
     previousVideoTime = video.currentTime;
     previousDetectionTime = timestamp;
-
     if (usingWorker && workerReady) {
-      // Drop frames while the worker is busy; never build a stale queue.
       if (!workerBusy) void sendFrameToWorker(timestamp);
       return;
     }
-
     if (!detector) return;
     const frameTimestamp = Math.max(timestamp, lastDetectionTimestamp + 1);
     lastDetectionTimestamp = frameTimestamp;
@@ -977,7 +976,7 @@ export function createGestureController() {
       zoomState = null;
       flickSamples = [];
       dragStates.clear();
-      setStatus(usingWorker ? "ACTIVE · BACKGROUND TRACKING" : "ACTIVE · COMPATIBILITY TRACKING");
+      setStatus(usingWorker ? "ACTIVE · PRECISION BACKGROUND TRACKING" : "ACTIVE · PRECISION COMPATIBILITY TRACKING");
       renderFrameId = requestAnimationFrame(renderPointers);
       scheduleTrackingFrame();
     } catch (error) {
@@ -1023,7 +1022,6 @@ export function createGestureController() {
       drag.target.classList.remove("jarvis-gesture-dragging");
     }
     dragStates.clear();
-
     if (zoomState) zoomState.target.classList.remove("jarvis-gesture-zoom-target");
     zoomState = null;
     zoomCandidate = null;
@@ -1034,8 +1032,9 @@ export function createGestureController() {
       state.pointer.style.display = "none";
       state.pointer.style.opacity = "0";
       state.pinching = false;
-      state.zoomPose = false;
+      state.thumbUp = false;
       state.indexExtended = null;
+      state.fingerFlags = { index: null, middle: null, ring: null, pinky: null };
       state.lastSeen = 0;
     }
     setStatus("OFF · CAMERA RELEASED");
