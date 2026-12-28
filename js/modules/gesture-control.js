@@ -535,7 +535,7 @@ export function createGestureController() {
 
       setStatus("ACTIVE");
 
-      runTrackingLoop();
+      trackingLoop();
 
     } catch (error) {
 
