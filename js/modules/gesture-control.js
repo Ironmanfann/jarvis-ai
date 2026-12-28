@@ -2,21 +2,19 @@
 /*
 ==================================================
 J.A.R.V.I.S. — GESTURE CONTROL MODULE
-Version 0.2
+Version 0.3
 ==================================================
 
 CONTROLS:
 - Index finger: move the targeting reticle.
 - Open hand: move the reticle using the palm centre.
+- Open-hand sideways flick: deactivate Gesture Control.
 - Thumb + index pinch: select buttons and links.
-- Pinch and hold on a panel: move that panel.
-- Pinch and hold on a note card: move that card.
+- Pinch and hold on a panel or note card: move it.
 - Two extended fingers: scroll vertically.
-- Quick sideways flick: stop gesture scrolling.
-- No hand detected: no action; cancel an unfinished pinch.
+- No hand detected: cancel an unfinished pinch and pause pointer.
 
 The camera preview is hidden. Hand tracking runs in the browser.
-Two-hand zoom is reserved for a later update.
 ==================================================
 */
 
@@ -34,25 +32,30 @@ const CONFIG = {
   bundlePath:
     "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/vision_bundle.mjs",
 
-  maximumHands: 2,
+  maximumHands: 1,
 
   pinchStart: 0.32,
   pinchRelease: 0.45,
 
-  // Adaptive pointer filtering.
-  pointerSmoothingMin: 0.24,
-  pointerSmoothingMax: 0.78,
-  pointerSpeedForMaxSmoothing: 1500,
-  pointerDeadZone: 0.8,
-  screenMargin: 0.025,
+  pointerMinCutoff: 1.5,
+  pointerBeta: 0.012,
+  pointerDerivativeCutoff: 1.0,
+
+  pointerRenderSpeed: 28,
+  pointerDeadZone: 0.35,
+  screenMargin: 0.015,
 
   scrollSensitivity: 1.5,
-  flickDistance: 75,
-  flickDuration: 450,
+
+  deactivateFlickDistance: 0.18,
+  deactivateFlickMinimumPixels: 150,
+  deactivateFlickWindow: 320,
+  deactivateFlickMinimumSamples: 4,
+  deactivateFlickVerticalTolerance: 0.14,
 
   minimumFrameInterval: 30,
-  dragThreshold: 12,
-  dragVisibleMargin: 44
+  dragThreshold: 14,
+  dragVisibleMargin: 50
 };
 
 
@@ -69,10 +72,11 @@ export function createGestureController() {
   let loading = false;
   let startSequence = 0;
 
-  let animationFrameId = null;
+  let trackingFrameId = null;
   let videoFrameCallbackId = null;
+  let renderFrameId = null;
   let previousVideoTime = -1;
-  let previousFrameTime = 0;
+  let previousDetectionTime = 0;
   let lastDetectionTimestamp = 0;
 
   let reticle = null;
@@ -81,47 +85,62 @@ export function createGestureController() {
   let lastSentActive = null;
   let lastSentLoading = null;
 
-  let currentX = window.innerWidth / 2;
-  let currentY = window.innerHeight / 2;
-  let pointerInitialised = false;
-  let lastRawX = currentX;
-  let lastRawY = currentY;
-  let lastPointerTime = 0;
+  let targetX = window.innerWidth / 2;
+  let targetY = window.innerHeight / 2;
+  let renderX = targetX;
+  let renderY = targetY;
+  let pointerVisible = false;
+  let lastRenderTime = 0;
+
+  // One Euro filter state.
+  let pointerFilterInitialised = false;
+  let filterX = targetX;
+  let filterY = targetY;
+  let filterVelocityX = 0;
+  let filterVelocityY = 0;
+  let previousRawX = targetX;
+  let previousRawY = targetY;
+  let previousFilterTime = 0;
 
   let isPinching = false;
   let pinchStartX = 0;
   let pinchStartY = 0;
   let pinchTarget = null;
 
-  let dragTarget = null;
   let dragStartX = 0;
   let dragStartY = 0;
+  let dragTarget = null;
   let dragStartRect = null;
   let dragOrigin = { x: 0, y: 0 };
   let dragging = false;
   const dragPositions = new WeakMap();
 
   let previousScroll = null;
-  let flickStart = null;
   let scrollTarget = null;
-  let scrollLocked = false;
+
+  let openHandFlickSamples = [];
 
 
   // ============================================
-  // 3. SMALL UTILITIES AND STATUS
+  // 3. UTILITIES AND STATUS EVENTS
   // ============================================
 
   function clamp(value, minimum, maximum) {
     return Math.max(minimum, Math.min(maximum, value));
   }
 
+  function calculateAlpha(cutoff, deltaSeconds) {
+    const safeCutoff = Math.max(0.001, cutoff);
+    const tau = 1 / (2 * Math.PI * safeCutoff);
+    return 1 / (1 + tau / deltaSeconds);
+  }
+
   function setStatus(message) {
     if (statusElement) {
-      statusElement.textContent = "GESTURE CONTROL: " + message;
+      statusElement.textContent =
+        "GESTURE CONTROL: " + message;
     }
 
-    // Avoid flooding the console and the main app
-    // with the same status on every camera frame.
     if (
       message === lastStatusMessage &&
       active === lastSentActive &&
@@ -138,11 +157,7 @@ export function createGestureController() {
 
     window.dispatchEvent(
       new CustomEvent("jarvis:gesture-status", {
-        detail: {
-          active,
-          loading,
-          message
-        }
+        detail: { active, loading, message }
       })
     );
   }
@@ -153,7 +168,10 @@ export function createGestureController() {
     try {
       detector.close();
     } catch (error) {
-      console.warn("Gesture detector cleanup issue:", error);
+      console.warn(
+        "Gesture detector cleanup issue:",
+        error
+      );
     }
 
     detector = null;
@@ -161,26 +179,27 @@ export function createGestureController() {
 
 
   // ============================================
-  // 4. TARGETING RETICLE AND VISUAL FEEDBACK
+  // 4. TARGETING RETICLE
   // ============================================
 
   function createOverlay() {
     if (!document.getElementById("jarvisGestureStyle")) {
       const style = document.createElement("style");
       style.id = "jarvisGestureStyle";
+
       style.textContent = `
         #jarvisGestureReticle {
           position: fixed;
+          left: 0;
+          top: 0;
           width: 46px;
           height: 46px;
-          left: 50%;
-          top: 50%;
           z-index: 99990;
           pointer-events: none;
           display: none;
-          transform: translate(-50%, -50%);
+          transform: translate3d(50vw, 50vh, 0) translate(-50%, -50%);
           filter: drop-shadow(0 0 7px #36baff);
-          will-change: left, top;
+          will-change: transform;
         }
 
         .jarvis-reticle-ring {
@@ -246,7 +265,6 @@ export function createGestureController() {
         }
 
         .jarvis-gesture-dragging {
-          position: relative !important;
           z-index: 9998 !important;
           outline: 1px solid rgba(72,255,207,.85) !important;
           box-shadow: 0 0 22px rgba(54,186,255,.28) !important;
@@ -265,21 +283,27 @@ export function createGestureController() {
       document.head.appendChild(style);
     }
 
-    reticle = document.getElementById("jarvisGestureReticle");
+    reticle = document.getElementById(
+      "jarvisGestureReticle"
+    );
 
     if (!reticle) {
       reticle = document.createElement("div");
       reticle.id = "jarvisGestureReticle";
+
       reticle.innerHTML = `
         <div class="jarvis-reticle-ring"></div>
         <div class="jarvis-reticle-inner"></div>
         <div class="jarvis-reticle-dot"></div>
         <div class="jarvis-reticle-cross"></div>
       `;
+
       document.body.appendChild(reticle);
     }
 
-    statusElement = document.getElementById("jarvisGestureStatus");
+    statusElement = document.getElementById(
+      "jarvisGestureStatus"
+    );
 
     if (!statusElement) {
       statusElement = document.createElement("div");
@@ -288,76 +312,188 @@ export function createGestureController() {
     }
   }
 
-  function updateReticle(x, y, timestamp) {
-    if (!reticle) return;
 
-    const now = Number.isFinite(timestamp)
-      ? timestamp
-      : performance.now();
+  // ============================================
+  // 5. FILTERED POINTER AND SMOOTH RENDERING
+  // ============================================
 
-    if (!pointerInitialised) {
-      currentX = x;
-      currentY = y;
-      pointerInitialised = true;
-    } else {
-      const elapsed = Math.max(
-        8,
-        now - (lastPointerTime || now)
-      );
+  function resetPointerFilter(x, y, timestamp) {
+    pointerFilterInitialised = true;
 
-      const rawSpeed = Math.hypot(
-        x - lastRawX,
-        y - lastRawY
-      ) / elapsed * 1000;
+    filterX = x;
+    filterY = y;
 
-      const speedRatio = clamp(
-        rawSpeed / CONFIG.pointerSpeedForMaxSmoothing,
-        0,
-        1
-      );
+    filterVelocityX = 0;
+    filterVelocityY = 0;
 
-      const smoothing =
-        CONFIG.pointerSmoothingMin +
-        speedRatio * (
-          CONFIG.pointerSmoothingMax -
-          CONFIG.pointerSmoothingMin
-        );
+    previousRawX = x;
+    previousRawY = y;
+    previousFilterTime = timestamp;
 
-      let deltaX = x - currentX;
-      let deltaY = y - currentY;
+    targetX = x;
+    targetY = y;
 
-      if (Math.abs(deltaX) < CONFIG.pointerDeadZone) {
-        deltaX = 0;
-      }
+    renderX = x;
+    renderY = y;
 
-      if (Math.abs(deltaY) < CONFIG.pointerDeadZone) {
-        deltaY = 0;
-      }
+    pointerVisible = true;
+  }
 
-      currentX += deltaX * smoothing;
-      currentY += deltaY * smoothing;
+  function filterPointer(x, y, timestamp) {
+    if (!pointerFilterInitialised) {
+      resetPointerFilter(x, y, timestamp);
+      return;
     }
 
-    lastRawX = x;
-    lastRawY = y;
-    lastPointerTime = now;
+    const elapsedMs = clamp(
+      timestamp - previousFilterTime,
+      8,
+      100
+    );
 
-    reticle.style.left = currentX + "px";
-    reticle.style.top = currentY + "px";
-    reticle.style.display = "block";
+    const dt = elapsedMs / 1000;
+
+    const rawVelocityX = (x - previousRawX) / dt;
+    const rawVelocityY = (y - previousRawY) / dt;
+
+    const derivativeAlpha = calculateAlpha(
+      CONFIG.pointerDerivativeCutoff,
+      dt
+    );
+
+    filterVelocityX +=
+      (rawVelocityX - filterVelocityX) * derivativeAlpha;
+
+    filterVelocityY +=
+      (rawVelocityY - filterVelocityY) * derivativeAlpha;
+
+    const cutoffX =
+      CONFIG.pointerMinCutoff +
+      CONFIG.pointerBeta * Math.abs(filterVelocityX);
+
+    const cutoffY =
+      CONFIG.pointerMinCutoff +
+      CONFIG.pointerBeta * Math.abs(filterVelocityY);
+
+    const alphaX = calculateAlpha(cutoffX, dt);
+    const alphaY = calculateAlpha(cutoffY, dt);
+
+    const nextX = filterX + alphaX * (x - filterX);
+    const nextY = filterY + alphaY * (y - filterY);
+
+    if (Math.abs(nextX - filterX) > CONFIG.pointerDeadZone) {
+      filterX = nextX;
+    }
+
+    if (Math.abs(nextY - filterY) > CONFIG.pointerDeadZone) {
+      filterY = nextY;
+    }
+
+    previousRawX = x;
+    previousRawY = y;
+    previousFilterTime = timestamp;
+
+    targetX = filterX;
+    targetY = filterY;
+    pointerVisible = true;
+  }
+
+  function renderPointer(timestamp) {
+    if (!active) return;
+
+    if (reticle && pointerVisible) {
+      const dt = lastRenderTime
+        ? clamp(timestamp - lastRenderTime, 1, 50) / 1000
+        : 1 / 60;
+
+      const blend = 1 - Math.exp(
+        -CONFIG.pointerRenderSpeed * dt
+      );
+
+      renderX += (targetX - renderX) * blend;
+      renderY += (targetY - renderY) * blend;
+
+      reticle.style.transform =
+        `translate3d(${renderX}px, ${renderY}px, 0) translate(-50%, -50%)`;
+
+      reticle.style.display = "block";
+
+    } else if (reticle) {
+      reticle.style.display = "none";
+    }
+
+    lastRenderTime = timestamp;
+    renderFrameId = requestAnimationFrame(renderPointer);
+  }
+
+  function setPointerFromHand(points, gesture, timestamp) {
+    let point;
+
+    if (gesture === "PINCH") {
+      point = {
+        x: (points[4].x + points[8].x) / 2,
+        y: (points[4].y + points[8].y) / 2
+      };
+
+    } else if (gesture === "POINT") {
+      point = {
+        x: points[8].x * 0.82 + points[7].x * 0.18,
+        y: points[8].y * 0.82 + points[7].y * 0.18
+      };
+
+    } else {
+      const palmPoints = [
+        points[0],
+        points[5],
+        points[9],
+        points[13],
+        points[17]
+      ];
+
+      point = {
+        x: palmPoints.reduce(
+          (sum, item) => sum + item.x,
+          0
+        ) / palmPoints.length,
+
+        y: palmPoints.reduce(
+          (sum, item) => sum + item.y,
+          0
+        ) / palmPoints.length
+      };
+    }
+
+    const margin = CONFIG.screenMargin;
+
+    const x = (
+      margin + (1 - 2 * margin) * (1 - point.x)
+    ) * window.innerWidth;
+
+    const y = (
+      margin + (1 - 2 * margin) * point.y
+    ) * window.innerHeight;
+
+    filterPointer(
+      clamp(x, 5, window.innerWidth - 5),
+      clamp(y, 5, window.innerHeight - 5),
+      timestamp
+    );
   }
 
 
   // ============================================
-  // 5. HIDDEN CAMERA
+  // 6. HIDDEN CAMERA AND MEDIAPIPE
   // ============================================
 
   function createHiddenVideo() {
     video = document.createElement("video");
+
     video.autoplay = true;
     video.muted = true;
     video.playsInline = true;
+
     video.setAttribute("aria-hidden", "true");
+
     video.style.cssText = `
       position: fixed;
       left: -2000px;
@@ -367,13 +503,9 @@ export function createGestureController() {
       opacity: 0;
       pointer-events: none;
     `;
+
     document.body.appendChild(video);
   }
-
-
-  // ============================================
-  // 6. INITIALISE MEDIAPIPE
-  // ============================================
 
   async function loadDetector() {
     setStatus("LOADING HAND TRACKING ENGINE");
@@ -392,11 +524,13 @@ export function createGestureController() {
         modelAssetPath: CONFIG.handModel,
         delegate: "GPU"
       },
+
       runningMode: "VIDEO",
       numHands: CONFIG.maximumHands,
-      minHandDetectionConfidence: 0.55,
-      minHandPresenceConfidence: 0.55,
-      minTrackingConfidence: 0.55
+
+      minHandDetectionConfidence: 0.60,
+      minHandPresenceConfidence: 0.60,
+      minTrackingConfidence: 0.60
     };
 
     try {
@@ -404,6 +538,7 @@ export function createGestureController() {
         visionFiles,
         options
       );
+
     } catch (gpuError) {
       console.warn(
         "GPU initialisation failed. Trying CPU instead.",
@@ -428,7 +563,9 @@ export function createGestureController() {
     if (active || loading) return;
 
     const thisStart = ++startSequence;
+
     loading = true;
+
     createOverlay();
     setStatus("STARTING");
 
@@ -453,6 +590,7 @@ export function createGestureController() {
 
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: false,
+
         video: {
           facingMode: "user",
           width: { ideal: 640 },
@@ -468,8 +606,11 @@ export function createGestureController() {
       }
 
       cameraStream = stream;
+
       createHiddenVideo();
+
       video.srcObject = cameraStream;
+
       await video.play();
 
       if (thisStart !== startSequence) {
@@ -479,20 +620,31 @@ export function createGestureController() {
 
       active = true;
       loading = false;
+
       previousVideoTime = -1;
-      previousFrameTime = 0;
+      previousDetectionTime = 0;
       lastDetectionTimestamp = 0;
-      pointerInitialised = false;
+
+      pointerFilterInitialised = false;
+      pointerVisible = false;
+
+      openHandFlickSamples = [];
 
       setStatus("ACTIVE · SHOW YOUR HAND");
+
+      renderFrameId = requestAnimationFrame(renderPointer);
+
       scheduleTrackingFrame();
 
     } catch (error) {
       if (thisStart !== startSequence) return;
 
       console.error("JARVIS gesture start error:", error);
+
       await stop();
+
       loading = false;
+
       setStatus("ERROR");
 
       window.dispatchEvent(
@@ -508,7 +660,7 @@ export function createGestureController() {
 
 
   // ============================================
-  // 8. HAND GEOMETRY AND CLASSIFICATION
+  // 8. HAND GEOMETRY AND GESTURE RECOGNITION
   // ============================================
 
   function distance(a, b) {
@@ -517,8 +669,17 @@ export function createGestureController() {
 
   function isFingerExtended(points, tip, joint) {
     const wrist = points[0];
-    const tipDistance = distance(points[tip], wrist);
-    const jointDistance = distance(points[joint], wrist);
+
+    const tipDistance = distance(
+      points[tip],
+      wrist
+    );
+
+    const jointDistance = distance(
+      points[joint],
+      wrist
+    );
+
     return tipDistance > jointDistance * 1.12;
   }
 
@@ -536,7 +697,6 @@ export function createGestureController() {
     const pinchDistance =
       distance(points[4], points[8]) / palmScale;
 
-    // Separate pinch-start and pinch-release thresholds reduce jitter.
     const pinched = isPinching
       ? pinchDistance < CONFIG.pinchRelease
       : pinchDistance < CONFIG.pinchStart;
@@ -560,74 +720,153 @@ export function createGestureController() {
 
 
   // ============================================
-  // 9. POINTER POSITION
+  // 9. OPEN-HAND SIDEWAYS FLICK TO DEACTIVATE
   // ============================================
 
-  function getPointerPosition(points, type) {
-    let point;
-
-    if (type === "PINCH") {
-      // The midpoint between thumb and index is a more natural
-      // target while pinching than the index fingertip alone.
-      point = {
-        x: (points[4].x + points[8].x) / 2,
-        y: (points[4].y + points[8].y) / 2
-      };
-    } else if (type === "POINT") {
-      point = points[8];
-    } else {
-      const palmPoints = [
-        points[0],
-        points[5],
-        points[9],
-        points[13],
-        points[17]
-      ];
-
-      point = {
-        x: palmPoints.reduce(
-          (sum, item) => sum + item.x,
-          0
-        ) / palmPoints.length,
-
-        y: palmPoints.reduce(
-          (sum, item) => sum + item.y,
-          0
-        ) / palmPoints.length
-      };
-    }
-
-    // Mirror the front camera and keep the pointer a little inside
-    // the screen edge, where it is easier to control accurately.
-    const margin = CONFIG.screenMargin;
-
-    const x = (
-      margin + (1 - 2 * margin) * (1 - point.x)
-    ) * window.innerWidth;
-
-    const y = (
-      margin + (1 - 2 * margin) * point.y
-    ) * window.innerHeight;
+  function getPalmPosition(points) {
+    const palmPoints = [
+      points[0],
+      points[5],
+      points[9],
+      points[13],
+      points[17]
+    ];
 
     return {
-      x: clamp(x, 5, window.innerWidth - 5),
-      y: clamp(y, 5, window.innerHeight - 5)
+      x: palmPoints.reduce(
+        (sum, item) => sum + item.x,
+        0
+      ) / palmPoints.length,
+
+      y: palmPoints.reduce(
+        (sum, item) => sum + item.y,
+        0
+      ) / palmPoints.length
     };
+  }
+
+  function mapToScreen(point) {
+    const margin = CONFIG.screenMargin;
+
+    return {
+      x: clamp(
+        (
+          margin +
+          (1 - 2 * margin) * (1 - point.x)
+        ) * window.innerWidth,
+        5,
+        window.innerWidth - 5
+      ),
+
+      y: clamp(
+        (
+          margin +
+          (1 - 2 * margin) * point.y
+        ) * window.innerHeight,
+        5,
+        window.innerHeight - 5
+      )
+    };
+  }
+
+  function detectDeactivateFlick(x, y, timestamp) {
+    openHandFlickSamples.push({
+      x,
+      y,
+      time: timestamp
+    });
+
+    openHandFlickSamples =
+      openHandFlickSamples.filter(
+        sample =>
+          timestamp - sample.time <=
+          CONFIG.deactivateFlickWindow
+      );
+
+    if (
+      openHandFlickSamples.length <
+      CONFIG.deactivateFlickMinimumSamples
+    ) {
+      return false;
+    }
+
+    const first = openHandFlickSamples[0];
+
+    const last = openHandFlickSamples[
+      openHandFlickSamples.length - 1
+    ];
+
+    const duration = last.time - first.time;
+
+    if (
+      duration < 55 ||
+      duration > CONFIG.deactivateFlickWindow
+    ) {
+      return false;
+    }
+
+    const dx = last.x - first.x;
+    const dy = last.y - first.y;
+
+    const distanceThreshold = Math.max(
+      CONFIG.deactivateFlickMinimumPixels,
+      window.innerWidth * CONFIG.deactivateFlickDistance
+    );
+
+    const verticalTolerance = Math.max(
+      90,
+      window.innerHeight *
+        CONFIG.deactivateFlickVerticalTolerance
+    );
+
+    const yValues = openHandFlickSamples.map(
+      sample => sample.y
+    );
+
+    const verticalRange =
+      Math.max(...yValues) - Math.min(...yValues);
+
+    let totalHorizontalTravel = 0;
+
+    for (
+      let i = 1;
+      i < openHandFlickSamples.length;
+      i += 1
+    ) {
+      totalHorizontalTravel += Math.abs(
+        openHandFlickSamples[i].x -
+        openHandFlickSamples[i - 1].x
+      );
+    }
+
+    const mostlyStraight =
+      totalHorizontalTravel > 0 &&
+      Math.abs(dx) / totalHorizontalTravel > 0.68;
+
+    return (
+      Math.abs(dx) >= distanceThreshold &&
+      Math.abs(dy) <= verticalTolerance &&
+      verticalRange <= verticalTolerance * 1.25 &&
+      mostlyStraight
+    );
   }
 
 
   // ============================================
-  // 10. ELEMENT TARGETING AND DRAGGING
+  // 10. ELEMENT TARGETING AND PANEL DRAGGING
   // ============================================
 
   function getElementAt(x, y) {
     const element = document.elementFromPoint(x, y);
+
     if (!element) return null;
 
     if (
       element.id === "jarvisGestureReticle" ||
       element.id === "jarvisGestureStatus" ||
-      element.closest("#jarvisGestureReticle, #jarvisGestureStatus")
+      element.closest(
+        "#jarvisGestureReticle, #jarvisGestureStatus"
+      )
     ) {
       return null;
     }
@@ -646,26 +885,29 @@ export function createGestureController() {
   function getDraggableElement(element) {
     if (!element) return null;
 
-    // Note cards take priority over the larger Notes panel.
     const noteCard = element.closest(".note-card");
+
     if (noteCard) return noteCard;
 
-    // Any non-button area inside a dashboard panel can move it.
     const panel = element.closest(".panel");
+
     if (panel) return panel;
 
-    return element.closest("[data-gesture-draggable='true']");
+    return element.closest(
+      "[data-gesture-draggable='true']"
+    );
   }
 
   function getSavedDragPosition(element) {
     const saved = dragPositions.get(element);
+
     if (saved) return saved;
 
-    // Respect an existing CSS translate if one is already present.
     const computed = getComputedStyle(element).translate;
 
     if (computed && computed !== "none") {
-      const values = computed.match(/-?\d*\.?\d+px/g) || [];
+      const values =
+        computed.match(/-?\d*\.?\d+px/g) || [];
 
       return {
         x: values[0] ? parseFloat(values[0]) : 0,
@@ -678,60 +920,77 @@ export function createGestureController() {
 
   function startPinch(x, y) {
     isPinching = true;
-    pinchStartX = x;
-    pinchStartY = y;
+
+    dragStartX = x;
+    dragStartY = y;
 
     const element = getElementAt(x, y);
+
     const clickable = getClickableElement(element);
 
-    // A real control always wins over dragging the panel behind it.
+    // Buttons and links are selected rather than dragged.
     dragTarget = clickable
       ? null
       : getDraggableElement(element);
 
     pinchTarget = clickable;
 
-    dragStartX = x;
-    dragStartY = y;
-    dragging = false;
     dragStartRect = null;
     dragOrigin = { x: 0, y: 0 };
 
+    dragging = false;
+
     if (dragTarget) {
-      dragStartRect = dragTarget.getBoundingClientRect();
+      dragStartRect =
+        dragTarget.getBoundingClientRect();
+
       dragOrigin = getSavedDragPosition(dragTarget);
     }
 
-    if (reticle) reticle.classList.add("pinching");
+    if (reticle) {
+      reticle.classList.add("pinching");
+    }
 
     if (pinchTarget) {
       setStatus("TARGET ACQUIRED · RELEASE TO SELECT");
+
     } else if (dragTarget) {
       setStatus("PANEL GRABBED · MOVE TO REPOSITION");
+
     } else {
       setStatus("PINCH DETECTED");
     }
   }
 
   function updatePinch(x, y) {
-    if (!isPinching || !dragTarget || !dragStartRect) return;
+    if (!isPinching || !dragTarget || !dragStartRect) {
+      return;
+    }
 
     const dx = x - dragStartX;
     const dy = y - dragStartY;
+
     const movement = Math.hypot(dx, dy);
 
-    if (!dragging && movement <= CONFIG.dragThreshold) return;
+    if (
+      !dragging &&
+      movement <= CONFIG.dragThreshold
+    ) {
+      return;
+    }
 
     dragging = true;
-    dragTarget.classList.add("jarvis-gesture-dragging");
 
-    // Keep a visible portion of the panel/card on-screen so it can
-    // always be recovered if it is moved near an edge.
+    dragTarget.classList.add(
+      "jarvis-gesture-dragging"
+    );
+
     const rect = dragStartRect;
     const margin = CONFIG.dragVisibleMargin;
 
     const minDx = margin - rect.right;
     const maxDx = window.innerWidth - margin - rect.left;
+
     const minDy = margin - rect.bottom;
     const maxDy = window.innerHeight - margin - rect.top;
 
@@ -746,14 +1005,13 @@ export function createGestureController() {
     const nextX = dragOrigin.x + boundedDx;
     const nextY = dragOrigin.y + boundedDy;
 
-    dragPositions.set(dragTarget, {
-      x: nextX,
-      y: nextY
-    });
+    dragPositions.set(
+      dragTarget,
+      { x: nextX, y: nextY }
+    );
 
-    // CSS translate moves the panel without overwriting its existing
-    // transform rules (for example, note-card focus styling).
-    dragTarget.style.translate = `${nextX}px ${nextY}px`;
+    dragTarget.style.translate =
+      `${nextX}px ${nextY}px`;
 
     setStatus(
       dragTarget.classList.contains("panel")
@@ -764,7 +1022,9 @@ export function createGestureController() {
 
   function clearDragHighlight() {
     if (dragTarget) {
-      dragTarget.classList.remove("jarvis-gesture-dragging");
+      dragTarget.classList.remove(
+        "jarvis-gesture-dragging"
+      );
     }
   }
 
@@ -799,7 +1059,9 @@ export function createGestureController() {
     pinchTarget = null;
     dragStartRect = null;
 
-    if (reticle) reticle.classList.remove("pinching");
+    if (reticle) {
+      reticle.classList.remove("pinching");
+    }
   }
 
   function cancelPinch() {
@@ -811,25 +1073,33 @@ export function createGestureController() {
     pinchTarget = null;
     dragStartRect = null;
 
-    if (reticle) reticle.classList.remove("pinching");
+    if (reticle) {
+      reticle.classList.remove("pinching");
+    }
   }
 
 
   // ============================================
-  // 11. SCROLL TARGETING AND TWO-FINGER SCROLL
+  // 11. SCROLLING
   // ============================================
 
   function getScrollTarget(x, y) {
     let element = getElementAt(x, y);
 
-    while (element && element !== document.body) {
+    while (
+      element &&
+      element !== document.body
+    ) {
       const style = getComputedStyle(element);
 
       const isScrollable =
         /(auto|scroll)/.test(style.overflowY) &&
-        element.scrollHeight > element.clientHeight + 2;
+        element.scrollHeight >
+          element.clientHeight + 2;
 
-      if (isScrollable) return element;
+      if (isScrollable) {
+        return element;
+      }
 
       element = element.parentElement;
     }
@@ -839,57 +1109,38 @@ export function createGestureController() {
 
   function resetScroll() {
     previousScroll = null;
-    flickStart = null;
     scrollTarget = null;
-    scrollLocked = false;
   }
 
   function scrollContent(x, y) {
-    const now = performance.now();
-
     if (!previousScroll) {
-      previousScroll = { x, y, time: now };
-      flickStart = { x, time: now };
+      previousScroll = { x, y };
       scrollTarget = getScrollTarget(x, y);
 
-      setStatus("SCROLLING · SIDEWAYS FLICK TO STOP");
+      setStatus("SCROLLING");
+
       return;
-    }
-
-    if (!flickStart) {
-      flickStart = { x, time: now };
-    }
-
-    const flickDx = x - flickStart.x;
-    const flickTime = now - flickStart.time;
-
-    if (
-      Math.abs(flickDx) > CONFIG.flickDistance &&
-      flickTime < CONFIG.flickDuration
-    ) {
-      resetScroll();
-      scrollLocked = true;
-      setStatus("SCROLL STOPPED");
-      return;
-    }
-
-    if (flickTime >= CONFIG.flickDuration) {
-      flickStart = { x, time: now };
     }
 
     const dy = y - previousScroll.y;
-    const scrollAmount = -dy * CONFIG.scrollSensitivity;
 
-    if (scrollTarget === window || !scrollTarget) {
+    const scrollAmount =
+      -dy * CONFIG.scrollSensitivity;
+
+    if (
+      scrollTarget === window ||
+      !scrollTarget
+    ) {
       window.scrollBy({
         top: scrollAmount,
         behavior: "auto"
       });
+
     } else {
       scrollTarget.scrollTop += scrollAmount;
     }
 
-    previousScroll = { x, y, time: now };
+    previousScroll = { x, y };
   }
 
 
@@ -901,44 +1152,104 @@ export function createGestureController() {
     const hands = result.landmarks;
 
     if (!hands || hands.length === 0) {
-      if (isPinching) cancelPinch();
+      if (isPinching) {
+        cancelPinch();
+      }
 
       resetScroll();
-      pointerInitialised = false;
 
-      if (reticle) reticle.style.display = "none";
+      openHandFlickSamples = [];
+
+      pointerVisible = false;
+      pointerFilterInitialised = false;
 
       setStatus("ACTIVE · HAND NOT DETECTED");
+
       return;
     }
 
     const points = hands[0];
-    const gesture = classifyHand(points);
-    const position = getPointerPosition(points, gesture);
 
-    if (gesture !== "SCROLL") {
-      updateReticle(position.x, position.y, timestamp);
+    const gesture = classifyHand(points);
+
+    // Open-palm sideways flick is now the OFF gesture.
+    if (gesture === "OPEN_HAND") {
+      const palm = getPalmPosition(points);
+      const screen = mapToScreen(palm);
+
+      if (
+        detectDeactivateFlick(
+          screen.x,
+          screen.y,
+          timestamp
+        )
+      ) {
+        setStatus("OPEN-HAND FLICK · DEACTIVATING");
+
+        openHandFlickSamples = [];
+
+        void stop();
+
+        return;
+      }
+
+    } else {
+      openHandFlickSamples = [];
     }
+
+    if (
+      gesture === "POINT" ||
+      gesture === "OPEN_HAND" ||
+      gesture === "PINCH" ||
+      gesture === "SCROLL"
+    ) {
+      setPointerFromHand(
+        points,
+        gesture === "SCROLL"
+          ? "OPEN_HAND"
+          : gesture,
+        timestamp
+      );
+
+      if (gesture === "SCROLL") {
+        pointerVisible = false;
+      }
+    }
+
+    const position = {
+      x: targetX,
+      y: targetY
+    };
 
     if (gesture === "PINCH") {
       if (!isPinching) {
+        pinchStartX = position.x;
+        pinchStartY = position.y;
+
         startPinch(position.x, position.y);
+
       } else {
         updatePinch(position.x, position.y);
       }
 
       resetScroll();
+
       return;
     }
 
     if (isPinching) {
-      releasePinch(position.x, position.y);
+      releasePinch(
+        position.x,
+        position.y
+      );
     }
 
     if (gesture === "SCROLL") {
-      if (!scrollLocked) {
-        scrollContent(position.x, position.y);
-      }
+      scrollContent(
+        position.x,
+        position.y
+      );
+
       return;
     }
 
@@ -946,8 +1257,12 @@ export function createGestureController() {
 
     if (gesture === "POINT") {
       setStatus("ACTIVE · POINTING");
+
     } else if (gesture === "OPEN_HAND") {
-      setStatus("ACTIVE · HAND CONTROL");
+      setStatus(
+        "ACTIVE · HAND CONTROL · FLICK TO DEACTIVATE"
+      );
+
     } else {
       setStatus("ACTIVE · READY");
     }
@@ -960,20 +1275,22 @@ export function createGestureController() {
 
   function processVideoFrame(timestamp) {
     if (!active || !video || !detector) return;
+
     if (video.readyState < 2) return;
+
     if (video.currentTime === previousVideoTime) return;
 
     if (
-      timestamp - previousFrameTime <
-      CONFIG.minimumFrameInterval
+      previousDetectionTime &&
+      timestamp - previousDetectionTime <
+        CONFIG.minimumFrameInterval
     ) {
       return;
     }
 
     previousVideoTime = video.currentTime;
-    previousFrameTime = timestamp;
+    previousDetectionTime = timestamp;
 
-    // MediaPipe requires strictly increasing video timestamps.
     const detectionTimestamp = Math.max(
       timestamp,
       lastDetectionTimestamp + 1
@@ -987,10 +1304,17 @@ export function createGestureController() {
         detectionTimestamp
       );
 
-      processHands(result, detectionTimestamp);
+      processHands(
+        result,
+        detectionTimestamp
+      );
 
     } catch (error) {
-      console.error("Gesture tracking error:", error);
+      console.error(
+        "Gesture tracking error:",
+        error
+      );
+
       setStatus("TRACKING ERROR · CHECK CONSOLE");
     }
   }
@@ -998,19 +1322,27 @@ export function createGestureController() {
   function scheduleTrackingFrame() {
     if (!active || !video) return;
 
-    if (typeof video.requestVideoFrameCallback === "function") {
+    if (
+      typeof video.requestVideoFrameCallback ===
+      "function"
+    ) {
       videoFrameCallbackId =
         video.requestVideoFrameCallback(timestamp => {
+          videoFrameCallbackId = null;
 
           processVideoFrame(timestamp);
+
           scheduleTrackingFrame();
         });
 
       return;
     }
 
-    animationFrameId = requestAnimationFrame(timestamp => {
+    trackingFrameId = requestAnimationFrame(timestamp => {
+      trackingFrameId = null;
+
       processVideoFrame(timestamp);
+
       scheduleTrackingFrame();
     });
   }
@@ -1019,18 +1351,27 @@ export function createGestureController() {
     if (
       videoFrameCallbackId !== null &&
       video &&
-      typeof video.cancelVideoFrameCallback === "function"
+      typeof video.cancelVideoFrameCallback ===
+        "function"
     ) {
-      video.cancelVideoFrameCallback(videoFrameCallbackId);
+      video.cancelVideoFrameCallback(
+        videoFrameCallbackId
+      );
     }
 
     videoFrameCallbackId = null;
 
-    if (animationFrameId !== null) {
-      cancelAnimationFrame(animationFrameId);
+    if (trackingFrameId !== null) {
+      cancelAnimationFrame(trackingFrameId);
     }
 
-    animationFrameId = null;
+    trackingFrameId = null;
+
+    if (renderFrameId !== null) {
+      cancelAnimationFrame(renderFrameId);
+    }
+
+    renderFrameId = null;
   }
 
 
@@ -1039,15 +1380,18 @@ export function createGestureController() {
   // ============================================
 
   async function stop() {
-    // Invalidate an in-progress start request.
     startSequence += 1;
+
     active = false;
     loading = false;
 
     cancelTrackingFrames();
 
     if (cameraStream) {
-      cameraStream.getTracks().forEach(track => track.stop());
+      cameraStream.getTracks().forEach(track => {
+        track.stop();
+      });
+
       cameraStream = null;
     }
 
@@ -1056,17 +1400,26 @@ export function createGestureController() {
         video.pause();
         video.srcObject = null;
         video.remove();
+
       } catch (error) {
-        console.warn("Video cleanup issue:", error);
+        console.warn(
+          "Video cleanup issue:",
+          error
+        );
       }
 
       video = null;
     }
 
     closeDetector();
+
     cancelPinch();
     resetScroll();
-    pointerInitialised = false;
+
+    openHandFlickSamples = [];
+
+    pointerVisible = false;
+    pointerFilterInitialised = false;
 
     if (reticle) {
       reticle.style.display = "none";
@@ -1085,19 +1438,23 @@ export function createGestureController() {
     if (loading) return;
 
     if (active) {
-      stop();
+      void stop();
+
     } else {
-      start();
+      void start();
     }
   }
 
-  window.addEventListener("jarvis:gesture-command", event => {
-    const action = event.detail?.action;
+  window.addEventListener(
+    "jarvis:gesture-command",
+    event => {
+      const action = event.detail?.action;
 
-    if (action === "start") start();
-    if (action === "stop") stop();
-    if (action === "toggle") toggle();
-  });
+      if (action === "start") void start();
+      if (action === "stop") void stop();
+      if (action === "toggle") toggle();
+    }
+  );
 
 
   // ============================================
@@ -1120,5 +1477,5 @@ export function createGestureController() {
 }
 
 // ================================================
-// END OF JARVIS GESTURE CONTROL MODULE 0.2
+// END OF JARVIS GESTURE CONTROL MODULE 0.3
 // ================================================
