@@ -37,7 +37,7 @@ Not yet configured.
 
 import {
   createGestureController
-} from "./modules/gesture-control.js?v=4";
+} from "./modules/gesture-control.js?v=5";
 
 
 // ================================================
@@ -1249,8 +1249,6 @@ function createGestureDashboard() {
   status.textContent =
     "Camera inactive · Ready";
 
-  // Insert at the beginning of the modules list.
-
   const firstModule = panel.querySelector(
     ".module-card"
   );
@@ -1314,11 +1312,7 @@ async function toggleGestureControl() {
   }
 }
 
-// Create the controls.
-
 createGestureDashboard();
-
-// Listen for independent module status events.
 
 window.addEventListener(
   "jarvis:gesture-status",
@@ -1333,8 +1327,6 @@ window.addEventListener(
     );
   }
 );
-
-// Camera or tracking errors.
 
 window.addEventListener(
   "jarvis:gesture-error",
@@ -1356,8 +1348,6 @@ window.addEventListener(
     );
   }
 );
-
-// Release the camera if the page is closed.
 
 window.addEventListener(
   "pagehide",
@@ -1484,9 +1474,7 @@ function processCommand(rawText) {
   let reply = "";
 
 
-  // --------------------------------------------
   // GESTURE ACTIVATION
-  // --------------------------------------------
 
   if (
     /^(activate|enable|start|turn on)\s+(the\s+)?gesture control$/i.test(command)
@@ -1513,9 +1501,7 @@ function processCommand(rawText) {
   }
 
 
-  // --------------------------------------------
   // GESTURE DEACTIVATION
-  // --------------------------------------------
 
   else if (
     /^(deactivate|disable|stop|turn off)\s+(the\s+)?gesture control$/i.test(command)
@@ -1529,9 +1515,7 @@ function processCommand(rawText) {
   }
 
 
-  // --------------------------------------------
   // SHOW EVERYTHING
-  // --------------------------------------------
 
   else if (
     /^(show|display|pull up|open)\s+(everything|all panels|all tabs|all dashboard panels)$/i.test(command)
@@ -1544,9 +1528,7 @@ function processCommand(rawText) {
   }
 
 
-  // --------------------------------------------
   // HIDE EVERYTHING
-  // --------------------------------------------
 
   else if (
     /^(hide|close|collapse)\s+(everything|all panels|all tabs)$/i.test(command)
@@ -1559,9 +1541,7 @@ function processCommand(rawText) {
   }
 
 
-  // --------------------------------------------
   // SHOW ALL NOTES
-  // --------------------------------------------
 
   else if (
     /^(show|display|open)\s+all\s+(my\s+)?notes$/i.test(command)
@@ -1576,9 +1556,7 @@ function processCommand(rawText) {
   }
 
 
-  // --------------------------------------------
   // PANEL CONTROL
-  // --------------------------------------------
 
   else if (
     processPanelCommand(command)
@@ -1588,9 +1566,7 @@ function processCommand(rawText) {
   }
 
 
-  // --------------------------------------------
   // CREATE CONTAINER
-  // --------------------------------------------
 
   else if (
     /^(create|make|start)\s+/i.test(command)
@@ -1656,9 +1632,7 @@ function processCommand(rawText) {
   }
 
 
-  // --------------------------------------------
   // ADD ITEM
-  // --------------------------------------------
 
   else if (
     /^(add|put|include)\s+/i.test(command)
@@ -1707,9 +1681,7 @@ function processCommand(rawText) {
   }
 
 
-  // --------------------------------------------
   // REMOVE ITEM
-  // --------------------------------------------
 
   else if (
     /^remove\s+/i.test(command)
@@ -1766,9 +1738,7 @@ function processCommand(rawText) {
   }
 
 
-  // --------------------------------------------
   // MARK ITEM COMPLETE
-  // --------------------------------------------
 
   else if (
     /^(mark|check off)\s+/i.test(command)
@@ -1830,9 +1800,7 @@ function processCommand(rawText) {
   }
 
 
-  // --------------------------------------------
   // OPEN / FOCUS / READ CONTAINER
-  // --------------------------------------------
 
   else if (
     /^(open|focus|pull up|show|read)\s+/i.test(command)
@@ -1881,9 +1849,7 @@ function processCommand(rawText) {
   }
 
 
-  // --------------------------------------------
   // QUICK NOTES
-  // --------------------------------------------
 
   else if (
     /^(remember|note down|save)\s+/i.test(command)
@@ -1919,9 +1885,7 @@ function processCommand(rawText) {
   }
 
 
-  // --------------------------------------------
   // TIME
-  // --------------------------------------------
 
   else if (
     /\b(time|clock)\b/i.test(lower)
@@ -1934,9 +1898,7 @@ function processCommand(rawText) {
   }
 
 
-  // --------------------------------------------
   // IDENTITY
-  // --------------------------------------------
 
   else if (
     lower.includes("who are you")
@@ -1948,9 +1910,7 @@ function processCommand(rawText) {
   }
 
 
-  // --------------------------------------------
   // HELP
-  // --------------------------------------------
 
   else if (
     lower === "help" ||
@@ -1965,9 +1925,7 @@ function processCommand(rawText) {
   }
 
 
-  // --------------------------------------------
   // AI NOT CONNECTED
-  // --------------------------------------------
 
   else {
 
