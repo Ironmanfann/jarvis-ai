@@ -35,7 +35,7 @@ Not yet configured.
 
 import {
   createGestureController
-} from "./modules/gesture-control.js";
+} from "./modules/gesture-control.js?v=2";
 
 
 // ================================================
@@ -2136,4 +2136,3 @@ $("#systemMessage").textContent =
 console.log(
   "JARVIS 0.4 successfully initialised."
 );
-
