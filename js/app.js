@@ -18,9 +18,11 @@ SYSTEMS:
 GESTURE CONTROL:
 - Independent module
 - Camera permission management
-- Hand tracking
-- Targeting reticle
-- Pinch and selection
+- Two-hand tracking
+- Two independent pointers
+- Air-tap button selection
+- Pinch and drag
+- Two-hand zoom
 - Scrolling
 
 AI CONNECTION:
@@ -35,7 +37,7 @@ Not yet configured.
 
 import {
   createGestureController
-} from "./modules/gesture-control.js?v=3";
+} from "./modules/gesture-control.js?v=4";
 
 
 // ================================================
@@ -1192,9 +1194,6 @@ document.querySelectorAll(
 // ================================================
 // 14. GESTURE CONTROL DASHBOARD INTEGRATION
 // ================================================
-
-// Add Gesture Control to the existing module panel.
-// No additional HTML editing is required.
 
 function createGestureDashboard() {
 
