@@ -2093,3 +2093,353 @@ $("#systemMessage").textContent =
 console.log(
   "JARVIS 0.4 successfully initialised."
 );
+
+/*
+==================================================
+J.A.R.V.I.S. — LIVE DEVICE DIAGNOSTICS
+HOME SCREEN INTEGRATION
+==================================================
+*/
+
+(() => {
+  "use strict";
+
+  const batteryValue =
+    document.getElementById("batteryStatus");
+
+  const batteryDetail =
+    document.getElementById("batteryDetail");
+
+  const networkValue =
+    document.getElementById("networkStatus");
+
+  const wifiValue =
+    document.getElementById("wifiStatus");
+
+  const connectionValue =
+    document.getElementById("connectionType");
+
+  const fpsValue =
+    document.getElementById("fpsStatus");
+
+
+  // ================================================
+  // DIAGNOSTIC DISPLAY HELPER
+  // ================================================
+
+  function setDiagnostic(element, value, state = "pending") {
+    if (!element) return;
+
+    element.textContent = value;
+    element.className = state;
+  }
+
+
+  // ================================================
+  // BATTERY STATUS
+  // ================================================
+
+  async function initialiseBatteryStatus() {
+    if (!batteryValue || !batteryDetail) return;
+
+    if (typeof navigator.getBattery !== "function") {
+      setDiagnostic(batteryValue, "UNAVAILABLE");
+
+      batteryDetail.textContent =
+        "This browser does not expose battery information.";
+
+      return;
+    }
+
+    try {
+      const battery = await navigator.getBattery();
+
+      const updateBattery = () => {
+        const percentage = Math.round(
+          battery.level * 100
+        );
+
+        const charging = battery.charging;
+
+        setDiagnostic(
+          batteryValue,
+          `${percentage}%`,
+          percentage <= 15 && !charging
+            ? "pending"
+            : "good"
+        );
+
+        batteryDetail.textContent = charging
+          ? "Charging"
+          : "Running on battery";
+      };
+
+      updateBattery();
+
+      battery.addEventListener(
+        "levelchange",
+        updateBattery
+      );
+
+      battery.addEventListener(
+        "chargingchange",
+        updateBattery
+      );
+
+    } catch (error) {
+      console.warn(
+        "JARVIS battery information unavailable:",
+        error
+      );
+
+      setDiagnostic(
+        batteryValue,
+        "UNAVAILABLE"
+      );
+
+      batteryDetail.textContent =
+        "Battery information was blocked or unavailable.";
+    }
+  }
+
+
+  // ================================================
+  // INTERNET AND CONNECTION STATUS
+  // ================================================
+
+  function updateNetworkStatus() {
+    const online = navigator.onLine;
+
+    const connection =
+      navigator.connection ||
+      navigator.mozConnection ||
+      navigator.webkitConnection ||
+      null;
+
+    setDiagnostic(
+      networkValue,
+      online ? "ONLINE" : "OFFLINE",
+      online ? "good" : "pending"
+    );
+
+    if (!connection) {
+      setDiagnostic(
+        wifiValue,
+        "TYPE NOT EXPOSED"
+      );
+
+      setDiagnostic(
+        connectionValue,
+        "UNAVAILABLE"
+      );
+
+      return;
+    }
+
+    const rawType =
+      typeof connection.type === "string"
+        ? connection.type.toLowerCase()
+        : "";
+
+    if (rawType === "wifi") {
+      setDiagnostic(
+        wifiValue,
+        "WI-FI",
+        "good"
+      );
+
+    } else if (rawType === "cellular") {
+      setDiagnostic(
+        wifiValue,
+        "CELLULAR",
+        "pending"
+      );
+
+    } else if (rawType === "ethernet") {
+      setDiagnostic(
+        wifiValue,
+        "WIRED",
+        "good"
+      );
+
+    } else if (rawType === "none") {
+      setDiagnostic(
+        wifiValue,
+        "NO CONNECTION",
+        "pending"
+      );
+
+    } else {
+      setDiagnostic(
+        wifiValue,
+        "TYPE NOT EXPOSED"
+      );
+    }
+
+    const details = [];
+
+    if (rawType) {
+      details.push(rawType.toUpperCase());
+    }
+
+    if (typeof connection.effectiveType === "string") {
+      details.push(
+        connection.effectiveType.toUpperCase()
+      );
+    }
+
+    if (
+      Number.isFinite(connection.downlink) &&
+      connection.downlink > 0
+    ) {
+      details.push(
+        `${connection.downlink} MBPS`
+      );
+    }
+
+    if (
+      Number.isFinite(connection.rtt) &&
+      connection.rtt > 0
+    ) {
+      details.push(
+        `${Math.round(connection.rtt)} MS RTT`
+      );
+    }
+
+    setDiagnostic(
+      connectionValue,
+      details.length
+        ? details.join(" · ")
+        : "DETAILS NOT EXPOSED",
+      details.length ? "good" : "pending"
+    );
+  }
+
+
+  // ================================================
+  // REAL DASHBOARD FRAME RATE
+  // ================================================
+
+  let fpsFrames = 0;
+  let fpsWindowStart = 0;
+  let fpsAnimationId = null;
+
+  function measureDashboardFps(timestamp) {
+    if (!fpsValue) return;
+
+    if (document.hidden) {
+      fpsWindowStart = 0;
+      fpsFrames = 0;
+
+      setDiagnostic(
+        fpsValue,
+        "PAUSED"
+      );
+
+      fpsAnimationId =
+        requestAnimationFrame(measureDashboardFps);
+
+      return;
+    }
+
+    if (!fpsWindowStart) {
+      fpsWindowStart = timestamp;
+      fpsFrames = 0;
+    }
+
+    fpsFrames += 1;
+
+    const elapsed =
+      timestamp - fpsWindowStart;
+
+    if (elapsed >= 1500) {
+      const measuredFps = Math.round(
+        (fpsFrames * 1000) / elapsed
+      );
+
+      setDiagnostic(
+        fpsValue,
+        `${measuredFps} FPS`,
+        measuredFps >= 30 ? "good" : "pending"
+      );
+
+      fpsWindowStart = timestamp;
+      fpsFrames = 0;
+    }
+
+    fpsAnimationId =
+      requestAnimationFrame(measureDashboardFps);
+  }
+
+
+  // ================================================
+  // INITIALISE DIAGNOSTICS
+  // ================================================
+
+  initialiseBatteryStatus();
+
+  updateNetworkStatus();
+
+  window.addEventListener(
+    "online",
+    updateNetworkStatus
+  );
+
+  window.addEventListener(
+    "offline",
+    updateNetworkStatus
+  );
+
+  const networkConnection =
+    navigator.connection ||
+    navigator.mozConnection ||
+    navigator.webkitConnection ||
+    null;
+
+  networkConnection?.addEventListener?.(
+    "change",
+    updateNetworkStatus
+  );
+
+
+  // ================================================
+  // START FPS MONITOR
+  // ================================================
+
+  if (fpsValue) {
+    fpsAnimationId =
+      requestAnimationFrame(measureDashboardFps);
+  }
+
+  document.addEventListener(
+    "visibilitychange",
+    () => {
+      if (
+        !document.hidden &&
+        fpsValue &&
+        fpsAnimationId === null
+      ) {
+        fpsWindowStart = 0;
+        fpsFrames = 0;
+
+        fpsAnimationId =
+          requestAnimationFrame(measureDashboardFps);
+      }
+    }
+  );
+
+  window.addEventListener(
+    "pagehide",
+    () => {
+      if (fpsAnimationId !== null) {
+        cancelAnimationFrame(fpsAnimationId);
+        fpsAnimationId = null;
+      }
+    }
+  );
+
+  console.log(
+    "JARVIS live device diagnostics initialised."
+  );
+
+})();
