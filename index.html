@@ -1,117 +1,175 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#06101d">
-  <title>J.A.R.V.I.S. — Personal AI</title>
-  <link rel="stylesheet" href="css/dashboard.css?v=6">
+  <meta name="theme-color" content="#02050b">
+
+  <title>JARVIS — Personal Assistant</title>
+
+  <link rel="stylesheet" href="css/dashboard.css?v=7">
 </head>
 
 <body>
+
 <div class="app-shell">
 
+  <!-- TOP SYSTEM BAR -->
+
   <header class="topbar">
-    <div class="brand">
-      <span class="brand-icon">◈</span>
-      <div>
-        <h1>J.A.R.V.I.S.</h1>
-        <span class="subtitle">PERSONAL INTELLIGENCE SYSTEM</span>
-      </div>
+
+    <div class="system-status">
+      <span class="status-dot"></span>
+      <span id="systemStatus">JARVIS INTERFACE READY</span>
     </div>
 
-    <div class="header-controls">
-      <button id="showAllButton" class="secondary-button">
-        SHOW EVERYTHING
-      </button>
-
-      <div class="system-status">
-        <span class="status-dot"></span>
-        <span id="systemStatus">PROTOTYPE ONLINE</span>
-      </div>
+    <div class="topbar-clock">
+      <div id="clock">00:00:00</div>
+      <p id="date">INITIALISING...</p>
     </div>
+
   </header>
+
+
+  <!-- MAIN HOME SCREEN -->
 
   <section class="workspace">
 
-    <!-- LEFT DASHBOARD PANELS -->
-    <aside class="side-panel">
 
-      <section class="panel" id="diagnosticsPanel">
+    <!-- LEFT SIDE: REAL DEVICE DIAGNOSTICS -->
+
+    <aside class="side-panel side-panel-left">
+
+      <section class="panel diagnostic-panel" id="diagnosticsPanel">
+
         <div class="panel-heading">
           <h2>SYSTEM DIAGNOSTICS</h2>
+
           <button class="panel-toggle"
-            data-toggle-panel="diagnosticsPanel">HIDE</button>
+            data-toggle-panel="diagnosticsPanel">
+            HIDE
+          </button>
         </div>
 
-        <div class="metric">
-          <span>Interface</span>
-          <b class="good">ONLINE</b>
+
+        <div class="diagnostic-section">
+
+          <span class="section-label">DEVICE POWER</span>
+
+          <div class="metric">
+            <span>Battery</span>
+            <b id="batteryStatus" class="pending">CHECKING</b>
+          </div>
+
+          <p id="batteryDetail" class="metric-detail">
+            Waiting for device information.
+          </p>
+
         </div>
 
-        <div class="metric">
-          <span>Local storage</span>
-          <b class="good">READY</b>
+
+        <div class="diagnostic-section">
+
+          <span class="section-label">NETWORK CONNECTION</span>
+
+          <div class="metric">
+            <span>Internet</span>
+            <b id="networkStatus" class="pending">CHECKING</b>
+          </div>
+
+          <div class="metric">
+            <span>Wi-Fi / connection</span>
+            <b id="wifiStatus" class="pending">CHECKING</b>
+          </div>
+
+          <div class="metric">
+            <span>Connection type</span>
+            <b id="connectionType" class="pending">CHECKING</b>
+          </div>
+
         </div>
 
-        <div class="metric">
-          <span>AI connection</span>
-          <b class="pending">PENDING</b>
+
+        <div class="diagnostic-section">
+
+          <span class="section-label">PERFORMANCE</span>
+
+          <div class="metric">
+            <span>Interface FPS</span>
+            <b id="fpsStatus" class="pending">MEASURING</b>
+          </div>
+
         </div>
 
-        <div class="metric">
-          <span>Speech output</span>
-          <b id="speechStatus" class="pending">CHECKING</b>
+
+        <div class="diagnostic-section">
+
+          <span class="section-label">VOICE SYSTEM</span>
+
+          <div class="metric">
+            <span>Speech output</span>
+            <b id="speechStatus" class="pending">CHECKING</b>
+          </div>
+
+          <div class="metric">
+            <span>Microphone</span>
+            <b id="voiceStatus" class="pending">CHECKING</b>
+          </div>
+
         </div>
 
-        <div class="metric">
-          <span>Microphone</span>
-          <b id="voiceStatus" class="pending">CHECKING</b>
-        </div>
       </section>
 
-      <section class="panel" id="activityPanel">
+
+      <!-- ACTIVITY: OPEN FROM BOTTOM NAVIGATION -->
+
+      <section class="panel auxiliary-panel"
+        id="activityPanel"
+        hidden>
+
         <div class="panel-heading">
           <h2>RECENT ACTIVITY</h2>
+
           <button class="panel-toggle"
-            data-toggle-panel="activityPanel">HIDE</button>
+            data-toggle-panel="activityPanel">
+            HIDE
+          </button>
         </div>
 
         <ul id="activityList" class="activity-list">
           <li>No recent activity.</li>
         </ul>
+
       </section>
 
     </aside>
 
-    <!-- CENTRAL JARVIS CONTROLLER -->
+
+
+    <!-- CENTRE: JARVIS AND ARC REACTOR -->
+
     <main class="main-display">
 
-      <div class="clock">
-        <div id="clock">00:00:00</div>
-        <p id="date">INITIALISING...</p>
+      <div class="hero-heading">
+        <h1 class="hero-title">JARVIS</h1>
       </div>
+
 
       <div class="reactor-area">
 
-        <!-- ADVANCED JARVIS ARC REACTOR -->
-        <div class="reactor" aria-label="JARVIS central reactor">
+        <div class="reactor"
+          aria-label="JARVIS central arc reactor">
 
           <div class="reactor-aura"></div>
+
+
+          <!-- DETAILED CENTRAL REACTOR -->
 
           <svg class="reactor-svg"
             viewBox="0 0 600 600"
             xmlns="http://www.w3.org/2000/svg"
             role="img"
-            aria-labelledby="reactorTitle reactorDescription">
-
-            <title id="reactorTitle">JARVIS Arc Reactor</title>
-            <desc id="reactorDescription">
-              A detailed futuristic circular energy reactor with
-              concentric rings, mechanical segments and illuminated
-              technical markings.
-            </desc>
+            aria-label="Detailed blue circular energy reactor">
 
             <defs>
 
@@ -129,28 +187,34 @@
                 <stop offset="100%" stop-color="#032448"/>
               </radialGradient>
 
-              <linearGradient id="reactorMetal" x1="0" y1="0" x2="1" y2="1">
+              <linearGradient id="reactorMetal"
+                x1="0" y1="0" x2="1" y2="1">
+
                 <stop offset="0%" stop-color="#c7f7ff"/>
                 <stop offset="35%" stop-color="#36a9e9"/>
                 <stop offset="70%" stop-color="#07558c"/>
                 <stop offset="100%" stop-color="#a2edff"/>
+
               </linearGradient>
 
-              <filter id="reactorGlow" x="-100%" y="-100%" width="300%" height="300%">
+              <filter id="reactorGlow"
+                x="-100%" y="-100%"
+                width="300%" height="300%">
+
                 <feGaussianBlur stdDeviation="5" result="blur"/>
+
                 <feMerge>
                   <feMergeNode in="blur"/>
                   <feMergeNode in="SourceGraphic"/>
                 </feMerge>
-              </filter>
 
-              <filter id="reactorSoftGlow" x="-100%" y="-100%" width="300%" height="300%">
-                <feGaussianBlur stdDeviation="12"/>
               </filter>
 
             </defs>
 
+
             <!-- REACTOR ATMOSPHERE -->
+
             <circle cx="300" cy="300" r="285"
               fill="url(#reactorBackground)"/>
 
@@ -160,7 +224,9 @@
               stroke-width="1"
               opacity=".45"/>
 
-            <!-- OUTERMOST ROTATING MECHANICAL ASSEMBLY -->
+
+            <!-- OUTER ROTATING ASSEMBLY -->
+
             <g class="reactor-spin-outer">
 
               <circle cx="300" cy="300" r="265"
@@ -174,8 +240,7 @@
                 fill="none"
                 stroke="#219de1"
                 stroke-width="1"
-                stroke-dasharray="60 12 20 12"
-                opacity=".9"/>
+                stroke-dasharray="60 12 20 12"/>
 
               <circle cx="300" cy="300" r="237"
                 fill="none"
@@ -183,82 +248,119 @@
                 stroke-width="1"
                 opacity=".55"/>
 
-              <!-- OUTER MEASUREMENT TICKS -->
+
+              <!-- OUTER MEASUREMENT MARKINGS -->
+
               <g class="reactor-ticks">
 
                 <path d="M300 18 V48 M300 552 V582"
-                  stroke="#a2f3ff" stroke-width="3"/>
+                  stroke="#a2f3ff"
+                  stroke-width="3"/>
 
                 <path d="M18 300 H48 M552 300 H582"
-                  stroke="#a2f3ff" stroke-width="3"/>
+                  stroke="#a2f3ff"
+                  stroke-width="3"/>
 
-                <path d="M300 29 V43"
-                  stroke="#65dcff" transform="rotate(15 300 300)"/>
-                <path d="M300 29 V43"
-                  stroke="#65dcff" transform="rotate(30 300 300)"/>
-                <path d="M300 29 V43"
-                  stroke="#65dcff" transform="rotate(45 300 300)"/>
-                <path d="M300 29 V43"
-                  stroke="#65dcff" transform="rotate(60 300 300)"/>
-                <path d="M300 29 V43"
-                  stroke="#65dcff" transform="rotate(75 300 300)"/>
-                <path d="M300 29 V43"
-                  stroke="#65dcff" transform="rotate(90 300 300)"/>
-                <path d="M300 29 V43"
-                  stroke="#65dcff" transform="rotate(105 300 300)"/>
-                <path d="M300 29 V43"
-                  stroke="#65dcff" transform="rotate(120 300 300)"/>
-                <path d="M300 29 V43"
-                  stroke="#65dcff" transform="rotate(135 300 300)"/>
-                <path d="M300 29 V43"
-                  stroke="#65dcff" transform="rotate(150 300 300)"/>
-                <path d="M300 29 V43"
-                  stroke="#65dcff" transform="rotate(165 300 300)"/>
-                <path d="M300 29 V43"
-                  stroke="#65dcff" transform="rotate(180 300 300)"/>
-                <path d="M300 29 V43"
-                  stroke="#65dcff" transform="rotate(195 300 300)"/>
-                <path d="M300 29 V43"
-                  stroke="#65dcff" transform="rotate(210 300 300)"/>
-                <path d="M300 29 V43"
-                  stroke="#65dcff" transform="rotate(225 300 300)"/>
-                <path d="M300 29 V43"
-                  stroke="#65dcff" transform="rotate(240 300 300)"/>
-                <path d="M300 29 V43"
-                  stroke="#65dcff" transform="rotate(255 300 300)"/>
-                <path d="M300 29 V43"
-                  stroke="#65dcff" transform="rotate(270 300 300)"/>
-                <path d="M300 29 V43"
-                  stroke="#65dcff" transform="rotate(285 300 300)"/>
-                <path d="M300 29 V43"
-                  stroke="#65dcff" transform="rotate(300 300 300)"/>
-                <path d="M300 29 V43"
-                  stroke="#65dcff" transform="rotate(315 300 300)"/>
-                <path d="M300 29 V43"
-                  stroke="#65dcff" transform="rotate(330 300 300)"/>
-                <path d="M300 29 V43"
-                  stroke="#65dcff" transform="rotate(345 300 300)"/>
+                <path d="M300 29 V43" stroke="#65dcff"
+                  transform="rotate(15 300 300)"/>
+
+                <path d="M300 29 V43" stroke="#65dcff"
+                  transform="rotate(30 300 300)"/>
+
+                <path d="M300 29 V43" stroke="#65dcff"
+                  transform="rotate(45 300 300)"/>
+
+                <path d="M300 29 V43" stroke="#65dcff"
+                  transform="rotate(60 300 300)"/>
+
+                <path d="M300 29 V43" stroke="#65dcff"
+                  transform="rotate(75 300 300)"/>
+
+                <path d="M300 29 V43" stroke="#65dcff"
+                  transform="rotate(90 300 300)"/>
+
+                <path d="M300 29 V43" stroke="#65dcff"
+                  transform="rotate(105 300 300)"/>
+
+                <path d="M300 29 V43" stroke="#65dcff"
+                  transform="rotate(120 300 300)"/>
+
+                <path d="M300 29 V43" stroke="#65dcff"
+                  transform="rotate(135 300 300)"/>
+
+                <path d="M300 29 V43" stroke="#65dcff"
+                  transform="rotate(150 300 300)"/>
+
+                <path d="M300 29 V43" stroke="#65dcff"
+                  transform="rotate(165 300 300)"/>
+
+                <path d="M300 29 V43" stroke="#65dcff"
+                  transform="rotate(180 300 300)"/>
+
+                <path d="M300 29 V43" stroke="#65dcff"
+                  transform="rotate(195 300 300)"/>
+
+                <path d="M300 29 V43" stroke="#65dcff"
+                  transform="rotate(210 300 300)"/>
+
+                <path d="M300 29 V43" stroke="#65dcff"
+                  transform="rotate(225 300 300)"/>
+
+                <path d="M300 29 V43" stroke="#65dcff"
+                  transform="rotate(240 300 300)"/>
+
+                <path d="M300 29 V43" stroke="#65dcff"
+                  transform="rotate(255 300 300)"/>
+
+                <path d="M300 29 V43" stroke="#65dcff"
+                  transform="rotate(270 300 300)"/>
+
+                <path d="M300 29 V43" stroke="#65dcff"
+                  transform="rotate(285 300 300)"/>
+
+                <path d="M300 29 V43" stroke="#65dcff"
+                  transform="rotate(300 300 300)"/>
+
+                <path d="M300 29 V43" stroke="#65dcff"
+                  transform="rotate(315 300 300)"/>
+
+                <path d="M300 29 V43" stroke="#65dcff"
+                  transform="rotate(330 300 300)"/>
+
+                <path d="M300 29 V43" stroke="#65dcff"
+                  transform="rotate(345 300 300)"/>
 
               </g>
 
+
               <!-- OUTER MECHANICAL SEGMENTS -->
+
               <g class="reactor-plates">
+
                 <path d="M282 42 L318 42 L330 62 L318 79 L282 79 L270 62 Z"/>
+
                 <path d="M282 42 L318 42 L330 62 L318 79 L282 79 L270 62 Z"
                   transform="rotate(60 300 300)"/>
+
                 <path d="M282 42 L318 62 L330 79 L318 42 L282 42 L270 62 Z"
                   transform="rotate(120 300 300)"/>
+
                 <path d="M282 42 L318 42 L330 62 L318 79 L282 79 L270 62 Z"
                   transform="rotate(180 300 300)"/>
+
                 <path d="M282 42 L318 42 L330 62 L318 79 L282 79 L270 62 Z"
                   transform="rotate(240 300 300)"/>
+
                 <path d="M282 42 L318 42 L330 62 L318 79 L282 79 L270 62 Z"
                   transform="rotate(300 300 300)"/>
+
               </g>
 
             </g>
 
-            <!-- SECOND ROTATING RING ASSEMBLY -->
+
+            <!-- SECOND ROTATING RING -->
+
             <g class="reactor-spin-middle">
 
               <circle cx="300" cy="300" r="218"
@@ -282,24 +384,41 @@
                 stroke-dasharray="65 20 25 20"
                 opacity=".85"/>
 
+
               <!-- STRUCTURAL RADIAL ARMS -->
+
               <g class="reactor-arms">
+
                 <path d="M300 91 L286 119 L300 137 L314 119 Z"
-                  fill="#0a3150" stroke="#63dfff" stroke-width="2"/>
+                  fill="#0a3150"
+                  stroke="#63dfff"
+                  stroke-width="2"/>
+
                 <path d="M300 91 L286 119 L300 137 L314 119 Z"
                   transform="rotate(90 300 300)"
-                  fill="#0a3150" stroke="#63dfff" stroke-width="2"/>
+                  fill="#0a3150"
+                  stroke="#63dfff"
+                  stroke-width="2"/>
+
                 <path d="M300 91 L286 119 L300 137 L314 119 Z"
                   transform="rotate(180 300 300)"
-                  fill="#0a3150" stroke="#63dfff" stroke-width="2"/>
+                  fill="#0a3150"
+                  stroke="#63dfff"
+                  stroke-width="2"/>
+
                 <path d="M300 91 L286 119 L300 137 L314 119 Z"
                   transform="rotate(270 300 300)"
-                  fill="#0a3150" stroke="#63dfff" stroke-width="2"/>
+                  fill="#0a3150"
+                  stroke="#63dfff"
+                  stroke-width="2"/>
+
               </g>
 
             </g>
 
+
             <!-- INNER ENERGY RING -->
+
             <g class="reactor-spin-inner">
 
               <circle cx="300" cy="300" r="164"
@@ -322,6 +441,7 @@
                 stroke-width="1.5"
                 stroke-dasharray="3 5"
                 opacity=".85"/>
+
 
               <path d="M300 144 L325 162 L325 190 L300 204 L275 190 L275 162 Z"
                 fill="#092c49"
@@ -348,7 +468,9 @@
 
             </g>
 
-            <!-- CENTRAL HOUSING -->
+
+            <!-- CENTRAL REACTOR HOUSING -->
+
             <g class="reactor-housing">
 
               <circle cx="300" cy="300" r="119"
@@ -373,7 +495,6 @@
                 stroke="#168ed1"
                 stroke-width="3"/>
 
-              <!-- CENTRAL SUPPORT MARKINGS -->
               <path d="M300 177 V209 M300 391 V423
                        M177 300 H209 M391 300 H423"
                 stroke="#b5f5ff"
@@ -387,108 +508,66 @@
 
             </g>
 
-            <!-- SMALL TECHNICAL DATA LABELS -->
-            <g class="reactor-data">
-
-              <text x="300" y="105" text-anchor="middle">
-                ARC REACTOR / ENERGY SYSTEM
-              </text>
-
-              <text x="300" y="507" text-anchor="middle">
-                J.A.R.V.I.S. CORE CONTROL MATRIX
-              </text>
-
-              <text x="74" y="295" text-anchor="middle">
-                01
-              </text>
-
-              <text x="526" y="295" text-anchor="middle">
-                100%
-              </text>
-
-              <circle cx="88" cy="321" r="3" fill="#6ee5ff"/>
-              <circle cx="512" cy="321" r="3" fill="#6ee5ff"/>
-
-            </g>
-
           </svg>
 
-          <!-- CENTRAL ENERGY CORE -->
+
+          <!-- CENTRAL ENERGY CORE: NO FAKE STATUS LABELS -->
+
           <div class="reactor-core">
-            <div class="reactor-core-inner">
-              <span>J.A.R.V.I.S</span>
-            </div>
-          </div>
-
-          <div class="reactor-caption reactor-caption-top">
-            <span>CORE SYSTEM</span>
-            <b>01 / ACTIVE</b>
-          </div>
-
-          <div class="reactor-caption reactor-caption-bottom">
-            <span>ENERGY MATRIX</span>
-            <b>STABLE</b>
+            <div class="reactor-core-inner"></div>
           </div>
 
         </div>
 
-        <h2>AT YOUR SERVICE.</h2>
 
         <p id="systemMessage">
           Awaiting your instructions.
         </p>
+
       </div>
-
-      <section class="response-panel">
-        <span class="section-label">JARVIS RESPONSE</span>
-        <p id="response">
-          Good day. All primary systems are ready.
-        </p>
-      </section>
-
-      <!-- VOICE-ONLY MAIN CONTROLLER -->
-      <section class="voice-console">
-
-        <button id="micButton" class="mic-button">
-          <span class="mic-symbol">◉</span>
-          <span id="micLabel">ACTIVATE VOICE</span>
-        </button>
-
-        <div class="voice-controls">
-          <button id="voiceTestButton" class="secondary-button">
-            TEST VOICE
-          </button>
-
-          <button id="voiceButton" class="secondary-button">
-            VOICE: ON
-          </button>
-        </div>
-
-        <p id="listeningHint" class="voice-hint">
-          Activate the microphone to speak with JARVIS.
-        </p>
-
-      </section>
 
     </main>
 
-    <!-- RIGHT DASHBOARD PANELS -->
-    <aside class="side-panel">
 
-      <section class="panel" id="notesPanel">
+
+    <!-- RIGHT SIDE: JARVIS RESPONSE -->
+
+    <aside class="side-panel side-panel-right">
+
+      <section class="panel response-panel">
+
+        <div class="panel-heading">
+          <h2>JARVIS RESPONSE</h2>
+        </div>
+
+        <p id="response">
+          Good day. How may I assist?
+        </p>
+
+      </section>
+
+
+      <!-- NOTES: OPEN FROM BOTTOM NAVIGATION -->
+
+      <section class="panel auxiliary-panel"
+        id="notesPanel"
+        hidden>
 
         <div class="panel-heading">
           <h2>NOTES</h2>
 
           <button class="panel-toggle"
-            data-toggle-panel="notesPanel">HIDE</button>
+            data-toggle-panel="notesPanel">
+            HIDE
+          </button>
         </div>
 
         <p class="muted">
-          Your personal notebook
+          Your personal notebook.
         </p>
 
         <div class="notes-toolbar">
+
           <button id="newNoteButton" class="small-action">
             + NEW CONTAINER
           </button>
@@ -497,6 +576,7 @@
             class="small-action" hidden>
             SHOW ALL NOTES
           </button>
+
         </div>
 
         <div id="notesList" class="notes-grid">
@@ -505,67 +585,20 @@
 
       </section>
 
-      <section class="panel" id="modulesPanel">
+
+      <!-- GESTURE CONTROLS: OPEN FROM BOTTOM NAVIGATION -->
+
+      <section class="panel auxiliary-panel"
+        id="modulesPanel"
+        hidden>
 
         <div class="panel-heading">
-          <h2>AVAILABLE MODULES</h2>
+          <h2>INPUT CONTROLS</h2>
 
           <button class="panel-toggle"
-            data-toggle-panel="modulesPanel">HIDE</button>
-        </div>
-
-        <div class="module-card">
-          <span>◉</span>
-          <div>
-            <b>Voice</b>
-            <small>Communication</small>
-          </div>
-          <b class="good">ONLINE</b>
-        </div>
-
-        <div class="module-card">
-          <span>▤</span>
-          <div>
-            <b>Notes</b>
-            <small>Personal memory</small>
-          </div>
-          <b class="good">ONLINE</b>
-        </div>
-
-        <div class="module-card">
-          <span>⌕</span>
-          <div>
-            <b>Research</b>
-            <small>Web intelligence</small>
-          </div>
-          <b class="pending">PLANNED</b>
-        </div>
-
-        <div class="module-card">
-          <span>◎</span>
-          <div>
-            <b>Vision</b>
-            <small>Camera recognition</small>
-          </div>
-          <b class="pending">PLANNED</b>
-        </div>
-
-        <div class="module-card">
-          <span>♫</span>
-          <div>
-            <b>Spotify</b>
-            <small>Music integration</small>
-          </div>
-          <b class="pending">PLANNED</b>
-        </div>
-
-        <div class="module-card">
-          <span>⌖</span>
-          <div>
-            <b>Navigation</b>
-            <small>Maps and locations</small>
-          </div>
-          <b class="pending">PLANNED</b>
+            data-toggle-panel="modulesPanel">
+            HIDE
+          </button>
         </div>
 
       </section>
@@ -574,41 +607,93 @@
 
   </section>
 
-  <!-- DASHBOARD SHORTCUTS -->
-  <nav class="module-nav" aria-label="Dashboard controls">
 
-    <button class="nav-button"
-      data-show-panel="diagnosticsPanel">
-      ◈<span>DIAGNOSTICS</span>
-    </button>
+  <!-- BOTTOM VOICE CONTROLS -->
 
-    <button class="nav-button"
-      data-show-panel="activityPanel">
-      ▤<span>ACTIVITY</span>
-    </button>
+  <section class="bottom-console">
 
-    <button class="nav-button"
-      data-show-panel="notesPanel">
-      ▧<span>NOTES</span>
-    </button>
+    <div class="voice-console">
 
-    <button class="nav-button"
-      data-show-panel="modulesPanel">
-      ◉<span>MODULES</span>
-    </button>
+      <button id="micButton" class="mic-button">
 
-    <button class="nav-button" id="showEverythingFooter">
-      ◎<span>SHOW ALL</span>
-    </button>
+        <span class="mic-symbol">◉</span>
 
-  </nav>
+        <span id="micLabel">ACTIVATE VOICE</span>
 
-  <footer>
-    J.A.R.V.I.S. DEVELOPMENT BUILD · VERSION 0.3
+      </button>
+
+
+      <div class="voice-controls">
+
+        <button id="voiceTestButton" class="secondary-button">
+          TEST VOICE
+        </button>
+
+        <button id="voiceButton" class="secondary-button">
+          VOICE: ON
+        </button>
+
+      </div>
+
+      <p id="listeningHint" class="voice-hint">
+        Activate the microphone to speak with JARVIS.
+      </p>
+
+    </div>
+
+
+    <!-- BOTTOM NAVIGATION -->
+
+    <nav class="module-nav" aria-label="JARVIS navigation">
+
+      <button class="nav-button"
+        data-show-panel="diagnosticsPanel">
+
+        ◈
+        <span>DIAGNOSTICS</span>
+
+      </button>
+
+
+      <button class="nav-button"
+        data-show-panel="activityPanel">
+
+        ▤
+        <span>ACTIVITY</span>
+
+      </button>
+
+
+      <button class="nav-button"
+        data-show-panel="notesPanel">
+
+        ▧
+        <span>NOTES</span>
+
+      </button>
+
+
+      <button class="nav-button"
+        data-show-panel="modulesPanel">
+
+        ◉
+        <span>GESTURES</span>
+
+      </button>
+
+    </nav>
+
+  </section>
+
+
+  <footer class="app-footer">
+    JARVIS PERSONAL ASSISTANT
   </footer>
 
 </div>
 
+
 <script type="module" src="js/app.js?v=4"></script>
+
 </body>
 </html>
